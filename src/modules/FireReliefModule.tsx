@@ -673,17 +673,17 @@ export const FireReliefModule: React.FC = () => {
     const victimRowsHtml = rowsToRender
       .map(
         (v, idx) => `
-        <tr>
-          <td style="padding:4px 3px;border:1px solid #334155;text-align:center;vertical-align:middle;">${idx + 1}</td>
-          <td style="padding:4px 4px;border:1px solid #334155;text-align:center;vertical-align:middle;white-space:nowrap;">${escapeHtml(v.houseNumber || '-')}</td>
-          <td style="padding:4px 6px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;">${escapeHtml(v.fullName || `(${DAMAGE_LABELS[v.damageType]})`)}</td>
-          <td style="padding:4px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">${v.maleCount || 0}</td>
-          <td style="padding:4px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">${v.femaleCount || 0}</td>
-          <td style="padding:4px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">${v.boyCount || 0}</td>
-          <td style="padding:4px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">${v.girlCount || 0}</td>
-          <td style="padding:4px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-weight:700;font-variant-numeric:tabular-nums;background:#f8fafc;">${v.totalCount || 0}</td>
-          <td style="padding:4px 6px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;">${escapeHtml(v.assistanceDetail || '-')}</td>
-          <td style="padding:6px 6px;border:1px solid #334155;text-align:center;vertical-align:middle;height:34px;min-height:34px;word-break:keep-all;overflow-wrap:break-word;">${escapeHtml(v.receiverName || '')}</td>
+        <tr style="font-size:10px;font-weight:300;line-height:1.25;">
+          <td style="padding:3.5px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-size:10px;font-weight:300;">${idx + 1}</td>
+          <td style="padding:3.5px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;white-space:nowrap;font-size:10px;font-weight:300;">${escapeHtml(v.houseNumber || '-')}</td>
+          <td style="padding:3.5px 5px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;font-size:10px;font-weight:300;">${escapeHtml(v.fullName || `(${DAMAGE_LABELS[v.damageType]})`)}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.maleCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.femaleCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.boyCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.girlCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-weight:400;font-variant-numeric:tabular-nums;background:#f8fafc;font-size:10px;">${v.totalCount || 0}</td>
+          <td style="padding:3.5px 5px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;font-size:10px;font-weight:300;">${escapeHtml(v.assistanceDetail || '-')}</td>
+          <td style="padding:5px 5px;border:1px solid #334155;text-align:center;vertical-align:middle;height:34px;min-height:34px;word-break:keep-all;overflow-wrap:break-word;font-size:10px;font-weight:300;">${escapeHtml(v.receiverName || '')}</td>
         </tr>`
       )
       .join('');
@@ -742,29 +742,29 @@ export const FireReliefModule: React.FC = () => {
         <!-- 2. ตารางรายชื่อผู้ประสบภัย (สัดส่วนแนวตั้ง พอดี 1 หน้า A4) -->
         <table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.28;margin-bottom:7px;">
           <colgroup>
+            <col style="width:4%;" />
             <col style="width:5%;" />
-            <col style="width:7%;" />
             <col style="width:30%;" />
-            <col style="width:2.5%;" />
-            <col style="width:2.5%;" />
-            <col style="width:2.5%;" />
-            <col style="width:2.5%;" />
-            <col style="width:2.5%;" />
+            <col style="width:2.3%;" />
+            <col style="width:2.3%;" />
+            <col style="width:2.3%;" />
+            <col style="width:2.3%;" />
+            <col style="width:2.3%;" />
             <col style="width:25%;" />
             <col style="width:16%;" />
           </colgroup>
           <thead>
             <tr style="background:#f1f5f9;color:#0f2744;">
-              <th style="padding:4px 2px;border:1px solid #334155;text-align:center;font-weight:700;">ลำดับ</th>
-              <th style="padding:4px 2px;border:1px solid #334155;text-align:center;font-weight:700;">บ้านเลขที่</th>
-              <th style="padding:4px 6px;border:1px solid #334155;text-align:left;font-weight:700;">ชื่อ - สกุล</th>
-              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:10px;">ช.</th>
-              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:10px;">ญ.</th>
-              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:10px;">ด.ช.</th>
-              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:10px;">ด.ญ.</th>
-              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:10px;">รวม</th>
-              <th style="padding:4px 6px;border:1px solid #334155;text-align:left;font-weight:700;">ความช่วยเหลือ</th>
-              <th style="padding:4px 5px;border:1px solid #334155;text-align:center;font-weight:700;">ผู้รับ (ลงชื่อ)</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;font-size:10px;">ลำดับ</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;font-size:9.5px;">บ้านเลขที่</th>
+              <th style="padding:4px 5px;border:1px solid #334155;text-align:left;font-weight:700;">ชื่อ - สกุล</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:9.5px;">ช.</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:9.5px;">ญ.</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:9.5px;">ด.ช.</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:9.5px;">ด.ญ.</th>
+              <th style="padding:4px 1px;border:1px solid #334155;text-align:center;font-weight:700;white-space:nowrap;font-size:9.5px;">รวม</th>
+              <th style="padding:4px 5px;border:1px solid #334155;text-align:left;font-weight:700;">ความช่วยเหลือ</th>
+              <th style="padding:4px 4px;border:1px solid #334155;text-align:center;font-weight:700;">ผู้รับ (ลงชื่อ)</th>
             </tr>
           </thead>
           <tbody>
@@ -897,7 +897,7 @@ export const FireReliefModule: React.FC = () => {
   <title>แบบ อค.02 ${escapeHtml(req.docNumber)} - ${FOUNDATION_NAME}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet" />
   <style>
     @page {
       size: A4 portrait;
