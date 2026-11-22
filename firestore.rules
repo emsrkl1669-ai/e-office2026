@@ -186,7 +186,7 @@ service cloud.firestore {
 
     function isValidEquipmentLoan(data) {
       return data.keys().hasAll(['id', 'orgId', 'docNumber', 'borrowerName', 'purpose', 'borrowDate', 'dueDate', 'items', 'status', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'borrowerName', 'borrowerPhone', 'purpose', 'borrowDate', 'dueDate', 'returnDate', 'items', 'status', 'borrowerSignature', 'staffSignature', 'returnNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'borrowerName', 'borrowerPhone', 'purpose', 'borrowDate', 'dueDate', 'returnDate', 'items', 'status', 'borrowerSignature', 'staffSignature', 'approverSignature', 'returnNotes', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
         && isNonEmptyStr(data.docNumber, 64)
@@ -200,6 +200,7 @@ service cloud.firestore {
         && data.status in ['borrowed', 'returned']
         && (!('borrowerSignature' in data) || data.borrowerSignature is map)
         && (!('staffSignature' in data) || data.staffSignature is map)
+        && (!('approverSignature' in data) || data.approverSignature is map)
         && isOptStr(data, 'returnNotes', 500)
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp
@@ -225,7 +226,7 @@ service cloud.firestore {
 
     function isValidVehicleInspection(data) {
       return data.keys().hasAll(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'inspectionDate', 'inspectorName', 'checklist', 'overallStatus', 'createdBy', 'createdAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'inspectionDate', 'inspectorName', 'checklist', 'overallStatus', 'notes', 'inspectorSignature', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'inspectionDate', 'inspectorName', 'checklist', 'overallStatus', 'notes', 'inspectorSignature', 'approverSignature', 'createdBy', 'createdAt'])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
         && isValidId(data.vehicleId)
@@ -237,13 +238,14 @@ service cloud.firestore {
         && data.overallStatus in ['pass', 'needs_repair']
         && isOptStr(data, 'notes', 1000)
         && (!('inspectorSignature' in data) || data.inspectorSignature is map)
+        && (!('approverSignature' in data) || data.approverSignature is map)
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp;
     }
 
     function isValidRepairRequest(data) {
       return data.keys().hasAll(['id', 'orgId', 'docNumber', 'category', 'subCategory', 'assetName', 'issueDescription', 'estimatedCost', 'status', 'reporterName', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'category', 'subCategory', 'assetName', 'locationOrPlate', 'issueDescription', 'estimatedCost', 'status', 'reporterName', 'repairNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'category', 'subCategory', 'assetName', 'locationOrPlate', 'issueDescription', 'estimatedCost', 'status', 'reporterName', 'repairNotes', 'approverSignature', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
         && isNonEmptyStr(data.docNumber, 64)
@@ -256,6 +258,7 @@ service cloud.firestore {
         && data.status in ['pending', 'in_progress', 'completed', 'cancelled']
         && isNonEmptyStr(data.reporterName, 150)
         && isOptStr(data, 'repairNotes', 1000)
+        && (!('approverSignature' in data) || data.approverSignature is map)
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -448,7 +451,8 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && incoming().id == loanId && incoming().createdBy == request.auth.uid && incoming().status == 'borrowed' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnNotes', 'staffSignature', 'updatedAt']))
+        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnNotes', 'staffSignature', 'updatedAt'])) ||
+        (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt']))
       );
       allow delete: if isAdmin() && isValidId(loanId);
     }
@@ -471,7 +475,8 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && incoming().id == loanId && incoming().createdBy == request.auth.uid && incoming().status == 'borrowed' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnNotes', 'staffSignature', 'updatedAt']))
+        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnNotes', 'staffSignature', 'updatedAt'])) ||
+        (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt']))
       );
       allow delete: if isAdmin() && isValidId(loanId);
     }
@@ -492,7 +497,10 @@ service cloud.firestore {
       allow get: if isVerifiedUser() && isOrgDoc(existing());
       allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
       allow create: if isVerifiedUser() && isValidId(inspId) && isValidVehicleInspection(incoming()) && incoming().id == inspId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time;
-      allow update: if isAdmin() && isValidId(inspId) && isValidVehicleInspection(incoming()) && incoming().id == existing().id && incoming().orgId == existing().orgId && incoming().createdBy == existing().createdBy && incoming().createdAt == existing().createdAt;
+      allow update: if isVerifiedUser() && isValidId(inspId) && isValidVehicleInspection(incoming()) && incoming().id == existing().id && incoming().orgId == existing().orgId && incoming().createdBy == existing().createdBy && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature']))
+      );
       allow delete: if isAdmin() && isValidId(inspId);
     }
 
@@ -502,6 +510,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(repairId) && isValidRepairRequest(incoming()) && incoming().id == repairId && incoming().createdBy == request.auth.uid && incoming().status == 'pending' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(repairId) && isValidRepairRequest(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
+        (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt'])) ||
         (!(existing().status in ['completed', 'cancelled']) && isSupervisor() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'estimatedCost', 'repairNotes', 'updatedAt']))
       );
       allow delete: if isAdmin() && isValidId(repairId);

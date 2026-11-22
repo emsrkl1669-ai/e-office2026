@@ -673,17 +673,17 @@ export const FireReliefModule: React.FC = () => {
     const victimRowsHtml = rowsToRender
       .map(
         (v, idx) => `
-        <tr style="font-size:10px;font-weight:300;line-height:1.25;">
-          <td style="padding:3.5px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-size:10px;font-weight:300;">${idx + 1}</td>
-          <td style="padding:3.5px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;white-space:nowrap;font-size:10px;font-weight:300;">${escapeHtml(v.houseNumber || '-')}</td>
-          <td style="padding:3.5px 5px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;font-size:10px;font-weight:300;">${escapeHtml(v.fullName || `(${DAMAGE_LABELS[v.damageType]})`)}</td>
-          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.maleCount || 0}</td>
-          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.femaleCount || 0}</td>
-          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.boyCount || 0}</td>
-          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:10px;font-weight:300;">${v.girlCount || 0}</td>
-          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-weight:400;font-variant-numeric:tabular-nums;background:#f8fafc;font-size:10px;">${v.totalCount || 0}</td>
-          <td style="padding:3.5px 5px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;font-size:10px;font-weight:300;">${escapeHtml(v.assistanceDetail || '-')}</td>
-          <td style="padding:5px 5px;border:1px solid #334155;text-align:center;vertical-align:middle;height:34px;min-height:34px;word-break:keep-all;overflow-wrap:break-word;font-size:10px;font-weight:300;">${escapeHtml(v.receiverName || '')}</td>
+        <tr style="font-size:9.2px;font-weight:300;line-height:1.22;">
+          <td style="padding:3.5px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;font-size:9.2px;font-weight:300;">${idx + 1}</td>
+          <td style="padding:3.5px 2px;border:1px solid #334155;text-align:center;vertical-align:middle;white-space:nowrap;font-size:9.2px;font-weight:300;">${escapeHtml(v.houseNumber || '-')}</td>
+          <td style="padding:3.5px 4px;border:1px solid #334155;text-align:left;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9px;font-weight:300;">${escapeHtml(v.fullName || `(${DAMAGE_LABELS[v.damageType]})`)}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:9.2px;font-weight:300;">${v.maleCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:9.2px;font-weight:300;">${v.femaleCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:9.2px;font-weight:300;">${v.boyCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:9.2px;font-weight:300;">${v.girlCount || 0}</td>
+          <td style="padding:3.5px 1px;border:1px solid #334155;text-align:center;vertical-align:middle;font-weight:300;font-variant-numeric:tabular-nums;background:#f8fafc;font-size:9.2px;">${v.totalCount || 0}</td>
+          <td style="padding:3.5px 5px;border:1px solid #334155;text-align:left;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word;font-size:9.2px;font-weight:300;">${escapeHtml(v.assistanceDetail || '-')}</td>
+          <td style="padding:5px 4px;border:1px solid #334155;text-align:center;vertical-align:middle;height:34px;min-height:34px;word-break:keep-all;overflow-wrap:break-word;font-size:9.2px;font-weight:300;">${escapeHtml(v.receiverName || '')}</td>
         </tr>`
       )
       .join('');

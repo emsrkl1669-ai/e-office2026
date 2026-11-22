@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Edit3, Plus, Printer, Search, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Edit3, PenTool, Plus, Printer, Search, Trash2, X } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
 import {
   BUILDING_REPAIR_SUBCATEGORIES,
+  MANAGER_NAME,
+  MANAGER_POSITION,
   OFFICE_REPAIR_SUBCATEGORIES,
   ORG_ID,
 } from '../data/seedData';
-import { RepairCategory, RepairRequest, RepairStatus } from '../types/eoffice';
-import { escapeHtml, renderOfficialHeaderHtml } from '../utils/exportUtils';
+import { ElectronicSignature, RepairCategory, RepairRequest, RepairStatus } from '../types/eoffice';
+import { escapeHtml, renderOfficialHeaderHtml, renderSignatureBlockHtml } from '../utils/exportUtils';
 import { formatThaiDate, getNextThaiRunningNumber } from '../utils/leaveCalculator';
+import { SignaturePadModal } from '../components/SignaturePadModal';
 
 const CATEGORY_META: Record<RepairCategory, { label: string; subOptions: string[] }> = {
   vehicle: {
@@ -42,6 +45,7 @@ export const RepairModule: React.FC = () => {
     vehicles,
     medicalItems,
     currentStaff,
+    canApproveTier2,
     saveRecord,
     removeRecord,
     pushNotification,
@@ -52,6 +56,7 @@ export const RepairModule: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRepair, setEditingRepair] = useState<RepairRequest | null>(null);
+  const [approveTarget, setApproveTarget] = useState<RepairRequest | null>(null);
 
   const [category, setCategory] = useState<RepairCategory>('vehicle');
   const [subCategory, setSubCategory] = useState(CATEGORY_META.vehicle.subOptions[0]);
@@ -120,6 +125,7 @@ export const RepairModule: React.FC = () => {
       status: editingRepair ? status : 'pending',
       reporterName: editingRepair?.reporterName || currentStaff?.fullName || '-',
       repairNotes: repairNotes.trim() || undefined,
+      approverSignature: editingRepair?.approverSignature,
       createdBy: editingRepair?.createdBy || currentStaff?.id || 'local',
       createdAt: editingRepair?.createdAt,
     };
@@ -133,6 +139,19 @@ export const RepairModule: React.FC = () => {
       );
     }
     setModalOpen(false);
+  };
+
+  const handleApproveRepair = async (rep: RepairRequest, sig: ElectronicSignature) => {
+    const updated: RepairRequest = {
+      ...rep,
+      approverSignature: sig,
+    };
+    await saveRecord('repairs', updated, false);
+    await pushNotification(
+      `อนุมัติใบแจ้งซ่อม ${rep.docNumber}`,
+      `${rep.assetName} · อนุมัติโดย ${sig.signerName}`,
+      'approval'
+    );
   };
 
   const printRepairTicket = (rep: RepairRequest) => {
@@ -173,18 +192,9 @@ export const RepairModule: React.FC = () => {
             : ''
         }
       </table>
-      <div style="margin-top:36px;display:grid;grid-template-columns:1fr 1fr;gap:24px;text-align:center;font-size:13px;">
-        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:16px;">
-          <div style="font-weight:600;">ผู้แจ้งซ่อม</div>
-          <div style="margin:28px 0 8px;">..................................................</div>
-          <div>(${escapeHtml(rep.reporterName)})</div>
-        </div>
-        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:16px;">
-          <div style="font-weight:600;">ผู้อนุมัติซ่อมบำรุง</div>
-          <div style="margin:28px 0 8px;">..................................................</div>
-          <div>(นางสาวศาตพร ภูมิโคกรักษ์)</div>
-          <div style="font-size:11px;color:#64748b;">ผู้จัดการมูลนิธิร่วมกุศลสมุทรปราการ</div>
-        </div>
+      <div style="margin-top:28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+        ${renderSignatureBlockHtml('ผู้แจ้งซ่อม', undefined, rep.reporterName)}
+        ${renderSignatureBlockHtml('ผู้อนุมัติซ่อมบำรุง', rep.approverSignature, MANAGER_NAME, MANAGER_POSITION)}
       </div>
     `;
     openPrintPreview(`ใบแจ้งซ่อม ${rep.docNumber}`, `repair_${rep.docNumber}`, html);
@@ -322,9 +332,25 @@ export const RepairModule: React.FC = () => {
                       >
                         {STATUS_LABELS[rep.status]}
                       </span>
+                      {rep.approverSignature && (
+                        <div className="inline-flex items-center gap-1 text-[11px] text-blue-800 mt-0.5 ml-2">
+                          <CheckCircle2 className="w-3 h-3" />
+                          ผจก.อนุมัติแล้ว
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {canApproveTier2 && !rep.approverSignature && (
+                          <button
+                            type="button"
+                            onClick={() => setApproveTarget(rep)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            เซ็นอนุมัติ
+                          </button>
+                        )}
                         {canManageStatus && (
                           <button
                             type="button"
@@ -561,6 +587,21 @@ export const RepairModule: React.FC = () => {
           </div>
         </div>
       )}
+
+      <SignaturePadModal
+        open={Boolean(approveTarget)}
+        title="ลงนามอนุมัติซ่อมบำรุง (ผู้จัดการมูลนิธิฯ)"
+        signerName={currentStaff?.role === 'Manager' ? currentStaff.fullName : MANAGER_NAME}
+        signerPosition={currentStaff?.role === 'Manager' ? currentStaff.position : MANAGER_POSITION}
+        documentRef={approveTarget?.docNumber || 'REPAIR'}
+        savedSignatureDataUrl={currentStaff?.signatureDataUrl}
+        onClose={() => setApproveTarget(null)}
+        onConfirm={(sig) => {
+          if (approveTarget) {
+            void handleApproveRepair(approveTarget, sig);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -13,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
-import { ORG_ID } from '../data/seedData';
+import { MANAGER_NAME, MANAGER_POSITION, ORG_ID } from '../data/seedData';
 import { ElectronicSignature, LeaveRequest, LeaveRequestCategory } from '../types/eoffice';
 import {
   escapeHtml,
@@ -884,8 +884,20 @@ export const LeaveRequestModule: React.FC = () => {
               ? 'ลงนามอนุมัติระดับที่ 1 (หัวหน้าฝ่าย)'
               : 'ลงนามอนุมัติระดับที่ 2 (ผู้จัดการมูลนิธิฯ)'
         }
-        signerName={currentStaff?.fullName || ''}
-        signerPosition={currentStaff?.position || ''}
+        signerName={
+          sigTarget?.mode === 'approve_tier2'
+            ? currentStaff?.role === 'Manager'
+              ? currentStaff.fullName
+              : MANAGER_NAME
+            : currentStaff?.fullName || ''
+        }
+        signerPosition={
+          sigTarget?.mode === 'approve_tier2'
+            ? currentStaff?.role === 'Manager'
+              ? currentStaff.position
+              : MANAGER_POSITION
+            : currentStaff?.position || ''
+        }
         documentRef={sigTarget?.request?.docNumber || nextDocNumber}
         savedSignatureDataUrl={currentStaff?.signatureDataUrl}
         onClose={() => setSigTarget(null)}

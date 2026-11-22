@@ -13,7 +13,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
-import { DEFAULT_PAVILION_ATTACHMENTS, ORG_ID, PAVILION_RULES } from '../data/seedData';
+import {
+  DEFAULT_PAVILION_ATTACHMENTS,
+  MANAGER_NAME,
+  MANAGER_POSITION,
+  ORG_ID,
+  PAVILION_RULES,
+} from '../data/seedData';
 import {
   ElectronicSignature,
   PavilionAttachment,
@@ -1286,15 +1292,20 @@ export const PavilionModule: React.FC = () => {
         }
         signerName={
           sigPrompt?.mode === 'approve'
-            ? currentStaff?.fullName || ''
+            ? currentStaff?.role === 'Manager'
+              ? currentStaff.fullName
+              : MANAGER_NAME
             : applicantName || currentStaff?.fullName || ''
         }
         signerPosition={
           sigPrompt?.mode === 'approve'
-            ? currentStaff?.position || 'ผู้จัดการมูลนิธิร่วมกุศลสมุทรปราการ'
+            ? currentStaff?.role === 'Manager'
+              ? currentStaff.position
+              : MANAGER_POSITION
             : 'ผู้ร้องขอใช้ศาลา'
         }
         documentRef={sigPrompt?.request?.docNumber || editingReq?.docNumber || 'PAVILION-NEW'}
+        savedSignatureDataUrl={currentStaff?.signatureDataUrl}
         onClose={() => setSigPrompt(null)}
         onConfirm={(sig) => {
           if (sigPrompt?.mode === 'applicant') {

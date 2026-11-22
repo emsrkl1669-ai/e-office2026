@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   Ambulance,
+  CheckCircle2,
   ClipboardCheck,
   Edit3,
+  PenTool,
   Plus,
   Printer,
   Search,
@@ -10,7 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
-import { ORG_ID, STANDARD_VEHICLE_TYPES, VEHICLE_INSPECTION_TEMPLATE } from '../data/seedData';
+import {
+  MANAGER_NAME,
+  MANAGER_POSITION,
+  ORG_ID,
+  STANDARD_VEHICLE_TYPES,
+  VEHICLE_INSPECTION_TEMPLATE,
+} from '../data/seedData';
 import {
   ElectronicSignature,
   InspectionCheckItem,
@@ -27,9 +35,11 @@ export const FleetModule: React.FC = () => {
     vehicleInspections,
     settings,
     currentStaff,
+    canApproveTier2,
     updateAppSettings,
     saveRecord,
     removeRecord,
+    pushNotification,
     openPrintPreview,
   } = useEOffice();
 
@@ -59,6 +69,7 @@ export const FleetModule: React.FC = () => {
   const [inspectNotes, setInspectNotes] = useState('');
   const [inspectSig, setInspectSig] = useState<ElectronicSignature | undefined>(undefined);
   const [sigOpen, setSigOpen] = useState(false);
+  const [approveInspTarget, setApproveInspTarget] = useState<VehicleInspection | null>(null);
 
   const allVehicleTypes = useMemo(
     () => Array.from(new Set([...STANDARD_VEHICLE_TYPES, ...(settings.customVehicleTypes || [])])),
@@ -166,6 +177,19 @@ export const FleetModule: React.FC = () => {
     setTab('inspections');
   };
 
+  const handleApproveInspection = async (insp: VehicleInspection, sig: ElectronicSignature) => {
+    const updated: VehicleInspection = {
+      ...insp,
+      approverSignature: sig,
+    };
+    await saveRecord('vehicle_inspections', updated, false);
+    await pushNotification(
+      `อนุมัติผลตรวจสภาพรถ ${insp.callsign}`,
+      `ลงนามรับรองโดย ${sig.signerName}`,
+      'approval'
+    );
+  };
+
   const printInspectionReport = (insp: VehicleInspection) => {
     const rowsHtml = insp.checklist
       .map(
@@ -203,8 +227,9 @@ export const FleetModule: React.FC = () => {
         <tbody>${rowsHtml}</tbody>
       </table>
       ${insp.notes ? `<div style="margin-top:10px;font-size:13px;"><strong>บันทึกเพิ่มเติม:</strong> ${escapeHtml(insp.notes)}</div>` : ''}
-      <div style="margin-top:24px;max-width:300px;margin-left:auto;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px;">
         ${renderSignatureBlockHtml('ลายเซ็นผู้ตรวจสภาพรถ', insp.inspectorSignature, insp.inspectorName)}
+        ${renderSignatureBlockHtml('ผู้อนุมัติ / รับทราบผลตรวจ', insp.approverSignature, MANAGER_NAME, MANAGER_POSITION)}
       </div>
     `;
     openPrintPreview(`ใบตรวจสภาพรถ ${insp.callsign}`, `inspection_${insp.callsign}`, html);
@@ -417,16 +442,34 @@ export const FleetModule: React.FC = () => {
                             พบจุดแจ้งซ่อม/ควรระวัง
                           </span>
                         )}
+                        {insp.approverSignature && (
+                          <div className="inline-flex items-center gap-1 text-[11px] text-blue-800 mt-0.5 ml-2">
+                            <CheckCircle2 className="w-3 h-3" />
+                            ผจก.อนุมัติแล้ว
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => printInspectionReport(insp)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-100"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          ใบตรวจสภาพ PDF
-                        </button>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canApproveTier2 && !insp.approverSignature && (
+                            <button
+                              type="button"
+                              onClick={() => setApproveInspTarget(insp)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                            >
+                              <PenTool className="w-3.5 h-3.5" />
+                              เซ็นอนุมัติ
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => printInspectionReport(insp)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-100"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            ใบตรวจสภาพ PDF
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -723,8 +766,24 @@ export const FleetModule: React.FC = () => {
         signerName={currentStaff?.fullName || ''}
         signerPosition={currentStaff?.position || ''}
         documentRef={`INSPECT-${inspectionDate}`}
+        savedSignatureDataUrl={currentStaff?.signatureDataUrl}
         onClose={() => setSigOpen(false)}
         onConfirm={(sig) => setInspectSig(sig)}
+      />
+
+      <SignaturePadModal
+        open={Boolean(approveInspTarget)}
+        title="ลงนามอนุมัติผลตรวจสภาพรถ (ผู้จัดการมูลนิธิฯ)"
+        signerName={currentStaff?.role === 'Manager' ? currentStaff.fullName : MANAGER_NAME}
+        signerPosition={currentStaff?.role === 'Manager' ? currentStaff.position : MANAGER_POSITION}
+        documentRef={`INSPECT-${approveInspTarget?.callsign || ''}`}
+        savedSignatureDataUrl={currentStaff?.signatureDataUrl}
+        onClose={() => setApproveInspTarget(null)}
+        onConfirm={(sig) => {
+          if (approveInspTarget) {
+            void handleApproveInspection(approveInspTarget, sig);
+          }
+        }}
       />
     </div>
   );

@@ -120,6 +120,7 @@ export interface EquipmentLoan {
   status: 'borrowed' | 'returned';
   borrowerSignature?: ElectronicSignature;
   staffSignature?: ElectronicSignature;
+  approverSignature?: ElectronicSignature;
   returnNotes?: string;
   createdBy: string;
   createdAt?: string;
@@ -169,6 +170,7 @@ export interface VehicleInspection {
   overallStatus: 'pass' | 'needs_repair';
   notes?: string;
   inspectorSignature?: ElectronicSignature;
+  approverSignature?: ElectronicSignature;
   createdBy: string;
   createdAt?: string;
 }
@@ -189,6 +191,7 @@ export interface RepairRequest {
   status: RepairStatus;
   reporterName: string;
   repairNotes?: string;
+  approverSignature?: ElectronicSignature;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Edit3,
   PackagePlus,
+  PenTool,
   Plus,
   Printer,
   RotateCcw,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
-import { ORG_ID } from '../data/seedData';
+import { MANAGER_NAME, MANAGER_POSITION, ORG_ID } from '../data/seedData';
 import { ElectronicSignature, EquipmentLoan, InventoryItem, LoanLineItem } from '../types/eoffice';
 import { escapeHtml, renderOfficialHeaderHtml, renderSignatureBlockHtml } from '../utils/exportUtils';
 import { formatThaiDate, getNextThaiRunningNumber } from '../utils/leaveCalculator';
@@ -30,6 +31,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({ mode }) => {
     kitchenLoans,
     currentStaff,
     canManageRegistry,
+    canApproveTier2,
     saveRecord,
     removeRecord,
     pushNotification,
@@ -67,9 +69,9 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({ mode }) => {
   const [borrowSig, setBorrowSig] = useState<ElectronicSignature | undefined>(undefined);
   const [borrowError, setBorrowError] = useState('');
 
-  // Signature modal (borrower or return staff)
+  // Signature modal (borrower, return staff, or manager approval)
   const [sigPrompt, setSigPrompt] = useState<{
-    type: 'borrow' | 'return';
+    type: 'borrow' | 'return' | 'approve';
     loan?: EquipmentLoan;
   } | null>(null);
 
@@ -243,6 +245,19 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({ mode }) => {
     );
   };
 
+  const handleApproveLoan = async (loan: EquipmentLoan, approverSig: ElectronicSignature) => {
+    const updatedLoan: EquipmentLoan = {
+      ...loan,
+      approverSignature: approverSig,
+    };
+    await saveRecord(loansCollection, updatedLoan, false);
+    await pushNotification(
+      `อนุมัติใบยืม${isMedical ? 'พัสดุการแพทย์' : 'อุปกรณ์ครัว'} ${loan.docNumber}`,
+      `ลงนามอนุมัติโดย ${approverSig.signerName}`,
+      'approval'
+    );
+  };
+
   const printLoanSlip = (loan: EquipmentLoan) => {
     const isReturned = loan.status === 'returned';
     const docLabel = isReturned
@@ -285,9 +300,10 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({ mode }) => {
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:28px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:28px;">
         ${renderSignatureBlockHtml('ผู้ยืมอุปกรณ์', loan.borrowerSignature, loan.borrowerName)}
-        ${renderSignatureBlockHtml('เจ้าหน้าที่ผู้ตรวจจ่าย/รับคืน', loan.staffSignature, currentStaff?.fullName)}
+        ${renderSignatureBlockHtml('เจ้าหน้าที่ผู้ตรวจจ่าย/รับคืน', loan.staffSignature, loan.staffSignature?.signerName || currentStaff?.fullName)}
+        ${renderSignatureBlockHtml('ผู้อนุมัติ', loan.approverSignature, MANAGER_NAME, MANAGER_POSITION)}
       </div>
     `;
     openPrintPreview(docLabel, `${loan.docNumber}`, html);
@@ -497,9 +513,24 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({ mode }) => {
                           คืนแล้ว ({formatThaiDate(loan.returnDate)})
                         </span>
                       )}
+                      {loan.approverSignature && (
+                        <div className="text-[11px] text-blue-800 mt-0.5">
+                          ผจก.อนุมัติแล้ว
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
+                        {canApproveTier2 && !loan.approverSignature && (
+                          <button
+                            type="button"
+                            onClick={() => setSigPrompt({ type: 'approve', loan })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            เซ็นอนุมัติ
+                          </button>
+                        )}
                         {loan.status === 'borrowed' && (
                           <button
                             type="button"
@@ -771,20 +802,39 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({ mode }) => {
 
       <SignaturePadModal
         open={Boolean(sigPrompt)}
-        title={sigPrompt?.type === 'return' ? 'ลงนามเจ้าหน้าที่ตรวจรับคืนอุปกรณ์' : 'ลงนามผู้ยืมอุปกรณ์'}
-        signerName={
-          sigPrompt?.type === 'return'
-            ? currentStaff?.fullName || ''
-            : borrowerName || currentStaff?.fullName || ''
+        title={
+          sigPrompt?.type === 'approve'
+            ? 'ลงนามอนุมัติใบยืม-คืนอุปกรณ์ (ผู้จัดการมูลนิธิฯ)'
+            : sigPrompt?.type === 'return'
+              ? 'ลงนามเจ้าหน้าที่ตรวจรับคืนอุปกรณ์'
+              : 'ลงนามผู้ยืมอุปกรณ์'
         }
-        signerPosition={currentStaff?.position || 'ผู้ยืม/ผู้รับคืน'}
+        signerName={
+          sigPrompt?.type === 'approve'
+            ? currentStaff?.role === 'Manager'
+              ? currentStaff.fullName
+              : MANAGER_NAME
+            : sigPrompt?.type === 'return'
+              ? currentStaff?.fullName || ''
+              : borrowerName || currentStaff?.fullName || ''
+        }
+        signerPosition={
+          sigPrompt?.type === 'approve'
+            ? currentStaff?.role === 'Manager'
+              ? currentStaff.position
+              : MANAGER_POSITION
+            : currentStaff?.position || 'ผู้ยืม/ผู้รับคืน'
+        }
         documentRef={sigPrompt?.loan?.docNumber || `${docPrefix}NEW`}
+        savedSignatureDataUrl={currentStaff?.signatureDataUrl}
         onClose={() => setSigPrompt(null)}
         onConfirm={(sig) => {
           if (sigPrompt?.type === 'borrow') {
             setBorrowSig(sig);
           } else if (sigPrompt?.type === 'return' && sigPrompt.loan) {
             handleCompleteReturn(sigPrompt.loan, sig);
+          } else if (sigPrompt?.type === 'approve' && sigPrompt.loan) {
+            handleApproveLoan(sigPrompt.loan, sig);
           }
         }}
       />
