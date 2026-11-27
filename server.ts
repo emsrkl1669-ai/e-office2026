@@ -2,12 +2,29 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import type { Request, Response } from 'express';
+import { createRbacRouter, seedRbacDefaults, type RbacStoreSlice } from './server/rbacApi';
+import type {
+  AnnualHoliday,
+  AuditLogEntry,
+  DepartmentUnit,
+  LeaveTypePolicy,
+  PermissionDefinition,
+  RoleDefinition,
+  StaffMember,
+} from './src/types/eoffice';
 
-interface StorePayload {
+interface StorePayload extends RbacStoreSlice {
   version: number;
   updatedAt: string;
   deletedIds: Record<string, string[]>;
-  staff: unknown[];
+  staff: StaffMember[];
+  roles: RoleDefinition[];
+  permissions: PermissionDefinition[];
+  departments: DepartmentUnit[];
+  leaveTypes: LeaveTypePolicy[];
+  annualHolidays: AnnualHoliday[];
+  auditLogs: AuditLogEntry[];
+  onlineSessions: Record<string, { employeeId: string; lastSeen: string; device?: string; ipAddress?: string }>;
   incomingDocs: unknown[];
   outgoingDocs: unknown[];
   leaveRequests: unknown[];
@@ -42,6 +59,8 @@ const COLLECTION_TO_STATE_KEY: Record<string, keyof StorePayload> = {
 
 const ARRAY_KEYS: (keyof StorePayload)[] = [
   'staff',
+  'leaveTypes',
+  'annualHolidays',
   'incomingDocs',
   'outgoingDocs',
   'leaveRequests',
@@ -72,10 +91,17 @@ const BACKUP_FILE = path.join(DATA_DIR, 'eoffice-store.bak.json');
 
 function createEmptyStore(): StorePayload {
   return {
-    version: 2,
+    version: 3,
     updatedAt: new Date().toISOString(),
     deletedIds: {},
     staff: [],
+    roles: [],
+    permissions: [],
+    departments: [],
+    leaveTypes: [],
+    annualHolidays: [],
+    auditLogs: [],
+    onlineSessions: {},
     incomingDocs: [],
     outgoingDocs: [],
     leaveRequests: [],
@@ -199,8 +225,16 @@ async function startServer() {
     writeStoreToDisk(createEmptyStore());
   }
 
+  const storeBridge = {
+    dataDir: DATA_DIR,
+    readStore: readStoreFromDisk,
+    withStoreLock,
+  };
+  await seedRbacDefaults(storeBridge);
+
   const app = express();
   app.use(express.json({ limit: '25mb' }));
+  app.use('/api', createRbacRouter(storeBridge));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const store = readStoreFromDisk();
@@ -213,7 +247,20 @@ async function startServer() {
 
   app.get('/api/storage/state', (_req: Request, res: Response) => {
     const store = readStoreFromDisk();
-    res.json({ ok: true, store });
+    const sanitizedStaff = (store.staff || []).map((member) => {
+      const { salary: _omitSalary, ...rest } = member as StaffMember & { passwordHash?: string };
+      delete (rest as { passwordHash?: string }).passwordHash;
+      return rest;
+    });
+    res.json({
+      ok: true,
+      store: {
+        ...store,
+        staff: sanitizedStaff,
+        // Audit logs are restricted to authenticated SUPER_ADMIN / ADMIN via GET /api/audit-logs
+        auditLogs: [],
+      },
+    });
   });
 
   app.post('/api/storage/upsert', async (req: Request, res: Response) => {
@@ -273,16 +320,29 @@ async function startServer() {
           const delList = new Set(next.deletedIds.staff || []);
           delList.delete(staffId);
           next.deletedIds.staff = Array.from(delList);
-          const exists = next.staff.some(
+          const incomingStaff = body.staffMember as unknown as StaffMember;
+          const existingStaff = next.staff.find(
             (item) => item && typeof item === 'object' && 'id' in item && String((item as { id: unknown }).id) === staffId
           );
-          next.staff = exists
+          const mergedStaff: StaffMember = existingStaff
+            ? {
+                ...existingStaff,
+                ...incomingStaff,
+                // Preserve server-controlled salary & workHistory if incoming mirror omitted them
+                salary: incomingStaff.salary !== undefined ? incomingStaff.salary : existingStaff.salary,
+                workHistory:
+                  Array.isArray(incomingStaff.workHistory) && incomingStaff.workHistory.length > 0
+                    ? incomingStaff.workHistory
+                    : existingStaff.workHistory,
+              }
+            : incomingStaff;
+          next.staff = existingStaff
             ? next.staff.map((item) =>
                 item && typeof item === 'object' && 'id' in item && String((item as { id: unknown }).id) === staffId
-                  ? body.staffMember
+                  ? mergedStaff
                   : item
               )
-            : [...next.staff, body.staffMember];
+            : [...next.staff, mergedStaff];
         }
 
         if (body.settings && typeof body.settings === 'object') {

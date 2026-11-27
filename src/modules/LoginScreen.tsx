@@ -4,8 +4,8 @@ import { FOUNDATION_LOGO_PATH, FOUNDATION_NAME } from '../data/seedData';
 import { useEOffice } from '../context/EOfficeContext';
 
 export const LoginScreen: React.FC = () => {
-  const { loginWithGoogle, loginWithCredentials, staff } = useEOffice();
-  const [loginTab, setLoginTab] = useState<'code' | 'email' | 'duty'>('code');
+  const { loginWithGoogle, loginWithPassword, loginWithCredentials, staff } = useEOffice();
+  const [loginTab, setLoginTab] = useState<'username' | 'code' | 'email' | 'duty'>('username');
   const [identifier, setIdentifier] = useState('');
   const [pin, setPin] = useState('');
   const [selectedDutyId, setSelectedDutyId] = useState('');
@@ -13,7 +13,7 @@ export const LoginScreen: React.FC = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const activeStaff = staff.filter((s) => s.status === 'Active');
+  const activeStaff = staff.filter((s) => s.status === 'Active' && s.rbacStatus !== 'DELETED');
 
   const handleGoogleSignIn = async () => {
     setError('');
@@ -34,6 +34,18 @@ export const LoginScreen: React.FC = () => {
       }
       setLoading(true);
       const res = await loginWithCredentials(chosen.employeeCode, dutyPin, 'code');
+      setLoading(false);
+      if (!res.ok && res.error) setError(res.error);
+      return;
+    }
+
+    if (loginTab === 'username') {
+      if (!identifier.trim() || !pin.trim()) {
+        setError('กรุณากรอก Username และรหัสผ่านให้ครบถ้วน');
+        return;
+      }
+      setLoading(true);
+      const res = await loginWithPassword(identifier, pin);
       setLoading(false);
       if (!res.ok && res.error) setError(res.error);
       return;
@@ -100,7 +112,7 @@ export const LoginScreen: React.FC = () => {
               เข้าสู่ระบบปฏิบัติงาน
             </h2>
             <p className="text-sm text-slate-500 mt-1">
-              เลือกเข้าสู่ระบบด้วย Google Workspace เพื่อซิงค์ฐานข้อมูลกลาง หรือใช้รหัสพนักงานและ PIN
+              เลือกเข้าสู่ระบบด้วย Google Workspace หรือใช้ Username / รหัสพนักงานและรหัสผ่าน
             </p>
           </div>
 
@@ -146,7 +158,21 @@ export const LoginScreen: React.FC = () => {
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => {
+                setLoginTab('username');
+                setError('');
+              }}
+              className={`py-2 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                loginTab === 'username'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Username
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -232,20 +258,30 @@ export const LoginScreen: React.FC = () => {
               <>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    {loginTab === 'code' ? 'รหัสพนักงาน (เช่น 1, 003-403, 401)' : 'อีเมลองค์กร'}
+                    {loginTab === 'username'
+                      ? 'ชื่อผู้ใช้งาน (Username)'
+                      : loginTab === 'code'
+                        ? 'รหัสพนักงาน (เช่น ADM0001, 2)'
+                        : 'อีเมลองค์กร'}
                   </label>
                   <div className="relative">
-                    {loginTab === 'code' ? (
-                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    ) : (
+                    {loginTab === 'email' ? (
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    ) : loginTab === 'username' ? (
+                      <UserCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    ) : (
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     )}
                     <input
                       type={loginTab === 'email' ? 'email' : 'text'}
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder={
-                        loginTab === 'code' ? 'กรอกรหัสพนักงาน' : 'เช่น emsrkl1669@gmail.com'
+                        loginTab === 'username'
+                          ? 'เช่น krisphipat.admin หรือ username บุคลากร'
+                          : loginTab === 'code'
+                            ? 'กรอกรหัสพนักงาน'
+                            : 'เช่น emsrkl1669@gmail.com'
                       }
                       className="w-full h-11 pl-9 pr-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900"
                     />
@@ -253,16 +289,20 @@ export const LoginScreen: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    รหัส PIN
+                    {loginTab === 'username' ? 'รหัสผ่าน (Password)' : 'รหัส PIN'}
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="password"
-                      inputMode="numeric"
+                      inputMode={loginTab === 'username' ? 'text' : 'numeric'}
                       value={pin}
                       onChange={(e) => setPin(e.target.value)}
-                      placeholder="กรอกรหัส PIN (ค่าเริ่มต้น 123456)"
+                      placeholder={
+                        loginTab === 'username'
+                          ? 'กรอกรหัสผ่านบัญชีผู้ใช้งาน'
+                          : 'กรอกรหัส PIN (ค่าเริ่มต้น 123456)'
+                      }
                       className="w-full h-11 pl-9 pr-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900"
                     />
                   </div>

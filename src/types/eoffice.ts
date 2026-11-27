@@ -1,5 +1,126 @@
 export type UserRole = 'Admin' | 'Manager' | 'Supervisor' | 'Registrar' | 'Staff';
 
+export type RbacRoleCode =
+  | 'SUPER_ADMIN'
+  | 'ADMIN'
+  | 'HR'
+  | 'MANAGER'
+  | 'SUPERVISOR'
+  | 'OFFICER'
+  | 'EMPLOYEE'
+  | 'GUEST';
+
+export type EmployeeStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'SUSPENDED'
+  | 'RESIGNED'
+  | 'RETIRED'
+  | 'DELETED';
+
+export type PermissionCode =
+  | 'employee.view'
+  | 'employee.create'
+  | 'employee.update'
+  | 'employee.delete'
+  | 'employee.restore'
+  | 'employee.resetpassword'
+  | 'employee.transfer'
+  | 'employee.salary.view'
+  | 'document.view'
+  | 'document.create'
+  | 'document.edit'
+  | 'document.delete'
+  | 'approval.create'
+  | 'approval.approve'
+  | 'approval.reject'
+  | 'leave.manage'
+  | 'holiday.manage'
+  | 'report.view'
+  | 'report.export'
+  | 'audit.view'
+  | 'system.setting';
+
+export interface RoleDefinition {
+  id: string;
+  code: RbacRoleCode;
+  name: string;
+  description: string;
+  permissions: PermissionCode[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PermissionDefinition {
+  id: string;
+  code: PermissionCode;
+  module: string;
+  name: string;
+  description: string;
+}
+
+export interface DepartmentUnit {
+  id: string;
+  code: string;
+  name: string;
+  headName?: string;
+  description?: string;
+  createdAt?: string;
+}
+
+export interface WorkHistoryEntry {
+  id: string;
+  date: string;
+  action: 'HIRED' | 'TRANSFER' | 'PROMOTION' | 'ROLE_CHANGE' | 'STATUS_CHANGE' | 'UPDATED';
+  title: string;
+  department: string;
+  position: string;
+  detail: string;
+  actorName: string;
+}
+
+export interface LeaveTypePolicy {
+  id: string;
+  code: string;
+  name: string;
+  defaultDaysPerYear: number;
+  minTenureMonths: number;
+  requiresMedicalCert: boolean;
+  description?: string;
+  isActive: boolean;
+}
+
+export interface AnnualHoliday {
+  id: string;
+  date: string; // YYYY-MM-DD
+  name: string;
+  category: 'public' | 'foundation' | 'special';
+  description?: string;
+  createdAt?: string;
+}
+
+export interface FileRecord {
+  id: string;
+  ownerId: string;
+  module: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  userId: string;
+  actorName: string;
+  action: string;
+  module: string;
+  description: string;
+  ipAddress: string;
+  device?: string;
+  createdAt: string;
+}
+
 export type StaffStatus = 'Active' | 'Inactive';
 
 export interface ElectronicSignature {
@@ -16,17 +137,42 @@ export interface StaffMember {
   id: string;
   orgId: string;
   employeeCode: string;
+  citizenId?: string;
+  prefix?: string;
+  firstName?: string;
+  lastName?: string;
   fullName: string;
+  gender?: string;
+  birthDate?: string; // YYYY-MM-DD
+  hireDate?: string; // YYYY-MM-DD
   email: string;
   phone: string;
+  address?: string;
+  emergencyContact?: string;
   department: string;
   position: string;
-  startDate: string; // YYYY-MM-DD
+  startDate: string; // YYYY-MM-DD (synced with hireDate)
+  username?: string;
+  profileImage?: string;
   role: UserRole;
+  rbacRole?: RbacRoleCode;
   status: StaffStatus;
+  rbacStatus?: EmployeeStatus;
+  supervisorId?: string;
+  supervisorName?: string;
+  approverId?: string;
+  approverName?: string;
+  salary?: number;
+  annualLeaveQuota?: number;
+  personalLeaveQuota?: number;
+  workHistory?: WorkHistoryEntry[];
   pinHash: string;
   authUid?: string;
   signatureDataUrl?: string;
+  lastActiveAt?: string;
+  lastDevice?: string;
+  isOnline?: boolean;
+  deletedAt?: string;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;

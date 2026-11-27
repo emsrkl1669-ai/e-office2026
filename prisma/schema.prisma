@@ -1,0 +1,218 @@
+// Prisma Schema for e-Office 2026 Employee Management & RBAC System (MySQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  RESIGNED
+  RETIRED
+  DELETED
+}
+
+model Department {
+  id          String     @id @default(cuid())
+  code        String     @unique @db.VarChar(24)
+  name        String     @unique @db.VarChar(150)
+  headName    String?    @db.VarChar(150)
+  description String?    @db.VarChar(255)
+  employees   Employee[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("departments")
+}
+
+model Role {
+  id              String           @id @default(cuid())
+  code            String           @unique @db.VarChar(50) // SUPER_ADMIN, ADMIN, HR, MANAGER, SUPERVISOR, OFFICER, EMPLOYEE, GUEST
+  name            String           @db.VarChar(120)
+  description     String?          @db.VarChar(255)
+  employees       Employee[]
+  employeeRoles   EmployeeRole[]
+  rolePermissions RolePermission[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(cuid())
+  code            String           @unique @db.VarChar(80)
+  module          String           @db.VarChar(60)
+  name            String           @db.VarChar(120)
+  description     String?          @db.VarChar(255)
+  rolePermissions RolePermission[]
+  createdAt       DateTime         @default(now())
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  assignedAt   DateTime   @default(now())
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model Employee {
+  id               String          @id @default(cuid())
+  employeeCode     String          @unique @db.VarChar(32)
+  citizenId        String          @unique @db.VarChar(13)
+  prefix           String          @db.VarChar(30)
+  firstName        String          @db.VarChar(100)
+  lastName         String          @db.VarChar(100)
+  gender           String          @default("ชาย") @db.VarChar(20)
+  birthDate        DateTime
+  hireDate         DateTime        @default(now())
+  position         String          @db.VarChar(150)
+  department       String          @db.VarChar(150)
+  departmentId     String?
+  departmentRef    Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  email            String          @unique @db.VarChar(180)
+  phone            String          @db.VarChar(25)
+  address          String?         @db.Text
+  emergencyContact String?         @db.VarChar(200)
+  username         String          @unique @db.VarChar(80)
+  passwordHash     String          @db.VarChar(255)
+  profileImage     String?         @db.LongText
+  supervisorId     String?
+  approverId       String?
+  salary           Decimal?        @db.Decimal(12, 2)
+  status           EmployeeStatus  @default(ACTIVE)
+  roleId           String
+  role             Role            @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  employeeRoles    EmployeeRole[]
+  leaveRequests    LeaveRequest[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  files            FileRecord[]
+  deletedAt        DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([status])
+  @@index([department])
+  @@index([roleId])
+  @@map("employees")
+}
+
+model EmployeeRole {
+  employeeId String
+  roleId     String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([employeeId, roleId])
+  @@index([roleId])
+  @@map("employee_roles")
+}
+
+model LeaveType {
+  id                  String         @id @default(cuid())
+  code                String         @unique @db.VarChar(40)
+  name                String         @db.VarChar(100)
+  defaultDaysPerYear  Int            @default(0)
+  minTenureMonths     Int            @default(0)
+  requiresMedicalCert Boolean        @default(false)
+  description         String?        @db.VarChar(255)
+  isActive            Boolean        @default(true)
+  leaveRequests       LeaveRequest[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@map("leave_types")
+}
+
+model LeaveRequest {
+  id           String    @id @default(cuid())
+  docNumber    String    @unique @db.VarChar(32)
+  employeeId   String
+  employee     Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveTypeId  String
+  leaveType    LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  startDate    DateTime
+  endDate      DateTime
+  totalDays    Int
+  reason       String    @db.Text
+  status       String    @default("pending_supervisor") @db.VarChar(40)
+  approverName String?   @db.VarChar(150)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([employeeId])
+  @@index([leaveTypeId])
+  @@map("leave_requests")
+}
+
+model AnnualHoliday {
+  id          String   @id @default(cuid())
+  holidayDate DateTime @unique
+  name        String   @db.VarChar(150)
+  category    String   @default("public") @db.VarChar(40)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  @@map("annual_holidays")
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  userId      String?
+  user        Employee? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String    @db.VarChar(80)
+  module      String    @db.VarChar(80)
+  description String    @db.Text
+  ipAddress   String    @db.VarChar(64)
+  device      String?   @db.VarChar(200)
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([module])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  title      String   @db.VarChar(200)
+  message    String   @db.Text
+  category   String   @db.VarChar(50)
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId])
+  @@map("notifications")
+}
+
+model FileRecord {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      Employee @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  module     String   @db.VarChar(60)
+  fileName   String   @db.VarChar(255)
+  mimeType   String   @db.VarChar(120)
+  sizeBytes  Int
+  storageUrl String   @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([ownerId])
+  @@map("files")
+}

@@ -5,6 +5,7 @@ import {
   Bell,
   CalendarClock,
   Cloud,
+  Edit3,
   FileInput,
   FileOutput,
   Flame,
@@ -14,14 +15,24 @@ import {
   LogOut,
   Menu,
   Package,
+  Plus,
+  Trash2,
   Users,
   UtensilsCrossed,
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  EmployeeFormValues,
+  EmployeeModalForm,
+  TempCredentialsModal,
+} from './components/EmployeeModalForm';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { EOfficeProvider, useEOffice } from './context/EOfficeContext';
-import { FOUNDATION_LOGO_PATH, FOUNDATION_NAME } from './data/seedData';
+import { FOUNDATION_LOGO_PATH, FOUNDATION_NAME, ORG_ID } from './data/seedData';
+import { mapRbacToStaffStatus, mapRbacToUserRole, mapUserRoleToRbac } from './lib/rbac';
+import { DEFAULT_PIN_SEED_HASH } from './utils/crypto';
+import { StaffMember } from './types/eoffice';
 import { AdminUsersModule } from './modules/AdminUsersModule';
 import { DashboardOverview } from './modules/DashboardOverview';
 import { DocumentRegistryModule } from './modules/DocumentRegistryModule';
@@ -55,11 +66,17 @@ const AppShell: React.FC = () => {
   const {
     currentStaff,
     staff,
+    departments,
     notifications,
     isCloudSynced,
     isOnline,
+    apiToken,
     canManageUsers,
+    ensureApiToken,
+    apiRequest,
     loginWithGoogle,
+    loginWithPassword,
+    saveStaffMember,
     switchDutyStaff,
     changeOwnPin,
     logout,
@@ -78,10 +95,25 @@ const AppShell: React.FC = () => {
   const [targetDutyId, setTargetDutyId] = useState('');
   const [dutyPin, setDutyPin] = useState('');
   const [dutyMsg, setDutyMsg] = useState('');
+  const [dutyNotice, setDutyNotice] = useState('');
+  const [dutyUnlockPass, setDutyUnlockPass] = useState('');
+  const [dutyEmpModalOpen, setDutyEmpModalOpen] = useState(false);
+  const [dutyEditingEmp, setDutyEditingEmp] = useState<StaffMember | null>(null);
+  const [dutyDeleteConfirm, setDutyDeleteConfirm] = useState(false);
+  const [dutyDeleting, setDutyDeleting] = useState(false);
+  const [dutyTempCreds, setDutyTempCreds] = useState<{
+    username: string;
+    temporaryPassword: string;
+    email: string;
+    fullName: string;
+  } | null>(null);
 
   if (!currentStaff) {
     return <LoginScreen />;
   }
+
+  const currentActorRole = mapUserRoleToRbac(currentStaff.role, currentStaff.rbacRole);
+  const isStrictAdmin = currentActorRole === 'SUPER_ADMIN' || currentActorRole === 'ADMIN';
 
   const unreadCount = notifications.filter(
     (n) => !n.readBy?.includes(currentStaff.id)
@@ -114,7 +146,7 @@ const AppShell: React.FC = () => {
     if (!targetDutyId) return;
     const res = await switchDutyStaff(
       targetDutyId,
-      currentStaff.role === 'Admin' ? undefined : dutyPin
+      isStrictAdmin ? undefined : dutyPin
     );
     if (res.ok) {
       setDutyPin('');
@@ -122,6 +154,100 @@ const AppShell: React.FC = () => {
     } else if (res.error) {
       setDutyMsg(res.error);
     }
+  };
+
+  const handleDutySaveEmployee = async (
+    values: EmployeeFormValues
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const token = await ensureApiToken();
+    if (!token) {
+      return { ok: false, error: 'กรุณายืนยันรหัสผ่าน/PIN ผู้ดูแลระบบก่อนบันทึกข้อมูล' };
+    }
+    const endpoint = dutyEditingEmp
+      ? `/api/employees/${encodeURIComponent(dutyEditingEmp.id)}`
+      : '/api/employees';
+    const method = dutyEditingEmp ? 'PUT' : 'POST';
+
+    const res = await apiRequest<{
+      success?: boolean;
+      employee?: StaffMember;
+      temporaryCredentials?: {
+        username: string;
+        temporaryPassword: string;
+        email: string;
+        fullName: string;
+      };
+      message?: string;
+    }>(endpoint, {
+      method,
+      body: JSON.stringify(values),
+    });
+
+    if (!res.ok || !res.data?.employee) {
+      return { ok: false, error: res.message || 'ไม่สามารถบันทึกข้อมูลพนักงานได้' };
+    }
+
+    const savedEmp: StaffMember = {
+      ...res.data.employee,
+      orgId: ORG_ID,
+      role: mapRbacToUserRole(values.role),
+      status: mapRbacToStaffStatus(values.status),
+      pinHash: dutyEditingEmp?.pinHash || DEFAULT_PIN_SEED_HASH,
+      authUid: dutyEditingEmp?.authUid,
+      signatureDataUrl: dutyEditingEmp?.signatureDataUrl,
+    };
+    await saveStaffMember(savedEmp, !dutyEditingEmp);
+    setTargetDutyId(savedEmp.id);
+    setDutyNotice(
+      dutyEditingEmp
+        ? `แก้ไขข้อมูลพนักงาน ${savedEmp.fullName} เรียบร้อยแล้ว`
+        : `เพิ่มพนักงานใหม่ ${savedEmp.fullName} เรียบร้อยแล้ว`
+    );
+    if (!dutyEditingEmp && res.data.temporaryCredentials && values.sendWelcomeEmail !== false) {
+      setDutyTempCreds(res.data.temporaryCredentials);
+    }
+    return { ok: true };
+  };
+
+  const handleDutySoftDelete = async () => {
+    const targetEmp = staff.find((s) => s.id === targetDutyId);
+    if (!targetEmp) return;
+    let token = await ensureApiToken();
+    if (!token && dutyUnlockPass.trim()) {
+      const uname = currentStaff.username || currentStaff.employeeCode;
+      const unlockRes = await loginWithPassword(uname, dutyUnlockPass);
+      if (!unlockRes.ok) {
+        setDutyMsg(unlockRes.error || 'รหัสผ่านหรือ PIN ไม่ถูกต้อง');
+        return;
+      }
+      setDutyUnlockPass('');
+      token = await ensureApiToken();
+    }
+    if (!token) {
+      setDutyMsg('กรุณากรอกรหัสผ่าน/PIN ผู้ดูแลระบบก่อนยืนยันลบข้อมูล');
+      return;
+    }
+    setDutyDeleting(true);
+    const res = await apiRequest(`/api/employees/${encodeURIComponent(targetEmp.id)}`, {
+      method: 'DELETE',
+    });
+    setDutyDeleting(false);
+    if (!res.ok) {
+      setDutyMsg(res.message || 'ไม่สามารถลบพนักงานได้');
+      return;
+    }
+    await saveStaffMember(
+      {
+        ...targetEmp,
+        status: 'Inactive',
+        rbacStatus: 'DELETED',
+        deletedAt: new Date().toISOString(),
+      },
+      false
+    );
+    setDutyDeleteConfirm(false);
+    setTargetDutyId(currentStaff.id);
+    setDutyNotice(`ลบพนักงาน (Soft Delete) ${targetEmp.fullName} เรียบร้อยแล้ว`);
   };
 
   const renderModule = () => {
@@ -334,7 +460,13 @@ const AppShell: React.FC = () => {
                 setTargetDutyId(currentStaff.id);
                 setDutyPin('');
                 setDutyMsg('');
+                setDutyNotice('');
+                setDutyDeleteConfirm(false);
+                setDutyUnlockPass('');
                 setDutyModalOpen(true);
+                if (!apiToken && isCloudSynced) {
+                  void ensureApiToken();
+                }
               }}
               className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap"
             >
@@ -424,12 +556,12 @@ const AppShell: React.FC = () => {
         </div>
       )}
 
-      {/* Duty Staff Switch Modal */}
+      {/* Duty Staff Switch & Quick Employee CRUD Modal */}
       {dutyModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSwitchDuty}
-            className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-5 space-y-4"
+            className="bg-white border border-slate-200 rounded-xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-semibold text-slate-900">
@@ -449,19 +581,129 @@ const AppShell: React.FC = () => {
               </label>
               <select
                 value={targetDutyId}
-                onChange={(e) => setTargetDutyId(e.target.value)}
+                onChange={(e) => {
+                  setTargetDutyId(e.target.value);
+                  setDutyDeleteConfirm(false);
+                  setDutyMsg('');
+                }}
                 className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg"
               >
                 {staff
-                  .filter((s) => s.status === 'Active')
+                  .filter((s) => s.status === 'Active' && s.rbacStatus !== 'DELETED')
                   .map((s) => (
                     <option key={s.id} value={s.id}>
-                      [{s.employeeCode}] {s.fullName} ({s.role})
+                      [{s.employeeCode}] {s.fullName} ({s.rbacRole || s.role})
                     </option>
                   ))}
               </select>
             </div>
-            {currentStaff.role !== 'Admin' && (
+
+            {/* Direct Employee Add / Edit / Soft Delete Controls inside this Form */}
+            {canManageUsers && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-800">
+                    จัดการข้อมูลพนักงาน (เพิ่ม / แก้ไข / ลบ)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDutyModalOpen(false);
+                      setActiveModule('admin');
+                    }}
+                    className="text-[11px] font-medium text-blue-900 hover:underline"
+                  >
+                    เปิดหน้าจัดการทั้งหมด →
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {isStrictAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDutyMsg('');
+                        setDutyEditingEmp(null);
+                        setDutyEmpModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      เพิ่มพนักงานใหม่
+                    </button>
+                  )}
+
+                  {targetDutyId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDutyMsg('');
+                        const found = staff.find((s) => s.id === targetDutyId) || null;
+                        setDutyEditingEmp(found);
+                        setDutyEmpModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-900 bg-white border border-blue-200 rounded-lg hover:bg-blue-50"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      แก้ไขพนักงานที่เลือก
+                    </button>
+                  )}
+
+                  {isStrictAdmin && targetDutyId && targetDutyId !== currentStaff.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDutyMsg('');
+                        setDutyDeleteConfirm((prev) => !prev);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      ลบพนักงาน
+                    </button>
+                  )}
+                </div>
+
+                {dutyDeleteConfirm && targetDutyId && targetDutyId !== currentStaff.id && (
+                  <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-red-800">
+                        ยืนยัน Soft Delete{' '}
+                        <strong>{staff.find((s) => s.id === targetDutyId)?.fullName}</strong>?
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setDutyDeleteConfirm(false)}
+                          className="px-2.5 py-1 text-[11px] text-slate-700 bg-white border border-slate-300 rounded"
+                        >
+                          ยกเลิก
+                        </button>
+                        <button
+                          type="button"
+                          disabled={dutyDeleting}
+                          onClick={() => void handleDutySoftDelete()}
+                          className="px-2.5 py-1 text-[11px] font-medium text-white bg-red-700 rounded hover:bg-red-800 disabled:opacity-60"
+                        >
+                          {dutyDeleting ? 'กำลังลบ...' : 'ยืนยันลบ'}
+                        </button>
+                      </div>
+                    </div>
+                    {!apiToken && !isCloudSynced && (
+                      <input
+                        type="password"
+                        value={dutyUnlockPass}
+                        onChange={(e) => setDutyUnlockPass(e.target.value)}
+                        placeholder="ยืนยันรหัสผ่าน หรือ PIN ผู้ดูแลระบบ (เช่น 123456)"
+                        className="w-full h-8 px-2.5 text-xs bg-white border border-red-300 rounded"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!isStrictAdmin && (
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   ยืนยันรหัส PIN ของบุคลากรที่เลือก
@@ -475,6 +717,11 @@ const AppShell: React.FC = () => {
                   className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
                 />
               </div>
+            )}
+            {dutyNotice && (
+              <p className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+                {dutyNotice}
+              </p>
             )}
             {dutyMsg && <p className="text-xs text-red-700">{dutyMsg}</p>}
             <div className="flex justify-end gap-2">
@@ -495,6 +742,30 @@ const AppShell: React.FC = () => {
           </form>
         </div>
       )}
+
+      {/* Quick Employee Add/Edit Modal from Duty Staff Switch Dialog */}
+      <EmployeeModalForm
+        open={dutyEmpModalOpen}
+        editingEmployee={dutyEditingEmp}
+        allEmployees={staff}
+        departments={departments}
+        currentActorRole={currentActorRole}
+        needsUnlock={!apiToken && !isCloudSynced}
+        currentUserLabel={currentStaff.fullName}
+        onUnlockWithPassword={(pw) =>
+          loginWithPassword(currentStaff.username || currentStaff.employeeCode, pw)
+        }
+        onClose={() => {
+          setDutyEmpModalOpen(false);
+          setDutyEditingEmp(null);
+        }}
+        onSubmit={handleDutySaveEmployee}
+      />
+
+      <TempCredentialsModal
+        credentials={dutyTempCreds}
+        onClose={() => setDutyTempCreds(null)}
+      />
     </div>
   );
 };

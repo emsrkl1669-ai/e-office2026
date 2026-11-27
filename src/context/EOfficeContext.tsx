@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -21,22 +22,40 @@ import {
 } from '../data/seedData';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
+  DEFAULT_ANNUAL_HOLIDAYS,
+  DEFAULT_DEPARTMENTS,
+  DEFAULT_LEAVE_TYPES,
+  hasPermissionAccess,
+  mapStatusToRbac,
+  mapUserRoleToRbac,
+  RBAC_PERMISSIONS,
+  RBAC_ROLES,
+} from '../lib/rbac';
+import {
+  AnnualHoliday,
   AppSettings,
+  AuditLogEntry,
+  DepartmentUnit,
   EquipmentLoan,
   FireReliefRequest,
   InventoryItem,
   LeaveRequest,
+  LeaveTypePolicy,
   NotificationCategory,
   NotificationItem,
   PavilionRequest,
+  PermissionCode,
+  PermissionDefinition,
+  RbacRoleCode,
   RegistryDocument,
   RepairRequest,
+  RoleDefinition,
   StaffMember,
   UserRole,
   Vehicle,
   VehicleInspection,
 } from '../types/eoffice';
-import { sha256Hex } from '../utils/crypto';
+import { DEFAULT_PIN_SEED_HASH, sha256Hex } from '../utils/crypto';
 import { PrintPreviewModal } from '../components/PrintPreviewModal';
 
 const LEGACY_CACHE_KEY = 'rk_eoffice_state_v1';
@@ -240,13 +259,30 @@ export interface EOfficeContextValue extends CachedState {
   isCloudSynced: boolean;
   isOnline: boolean;
   currentStaff: StaffMember | null;
+  apiToken: string | null;
+  rbacRoles: RoleDefinition[];
+  rbacPermissions: PermissionDefinition[];
+  departments: DepartmentUnit[];
+  leaveTypes: LeaveTypePolicy[];
+  annualHolidays: AnnualHoliday[];
+  auditLogs: AuditLogEntry[];
   soundEnabled: boolean;
   setSoundEnabled: (enabled: boolean) => void;
   loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  loginWithPassword: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithCredentials: (identifier: string, pin: string, mode: 'code' | 'email') => Promise<{ ok: boolean; error?: string }>;
   switchDutyStaff: (staffId: string, pin?: string) => Promise<{ ok: boolean; error?: string }>;
   changeOwnPin: (oldPin: string, newPin: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
+  ensureApiToken: () => Promise<string | null>;
+  apiRequest: <T = unknown>(url: string, init?: RequestInit) => Promise<{ ok: boolean; status: number; data?: T; message?: string }>;
+  hasRbacPermission: (permission: PermissionCode) => boolean;
+  setRbacRolesState: React.Dispatch<React.SetStateAction<RoleDefinition[]>>;
+  setRbacPermissionsState: React.Dispatch<React.SetStateAction<PermissionDefinition[]>>;
+  setDepartmentsState: React.Dispatch<React.SetStateAction<DepartmentUnit[]>>;
+  setLeaveTypesState: React.Dispatch<React.SetStateAction<LeaveTypePolicy[]>>;
+  setAnnualHolidaysState: React.Dispatch<React.SetStateAction<AnnualHoliday[]>>;
+  setAuditLogsState: React.Dispatch<React.SetStateAction<AuditLogEntry[]>>;
   pushNotification: (title: string, message: string, category: NotificationCategory) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   saveRecord: <T extends { id: string }>(collectionName: string, record: T, isNew: boolean) => Promise<void>;
@@ -276,6 +312,13 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [apiToken, setApiToken] = useState<string | null>(null);
+  const [rbacRoles, setRbacRolesState] = useState<RoleDefinition[]>(RBAC_ROLES);
+  const [rbacPermissions, setRbacPermissionsState] = useState<PermissionDefinition[]>(RBAC_PERMISSIONS);
+  const [departments, setDepartmentsState] = useState<DepartmentUnit[]>(DEFAULT_DEPARTMENTS);
+  const [leaveTypes, setLeaveTypesState] = useState<LeaveTypePolicy[]>(DEFAULT_LEAVE_TYPES);
+  const [annualHolidays, setAnnualHolidaysState] = useState<AnnualHoliday[]>(DEFAULT_ANNUAL_HOLIDAYS);
+  const [auditLogs, setAuditLogsState] = useState<AuditLogEntry[]>([]);
   const [currentStaffId, setCurrentStaffId] = useState<string | null>(() => {
     try {
       return localStorage.getItem('rk_active_staff_id');
@@ -303,6 +346,12 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const seededCloudRef = useRef(false);
   const deletedIdsRef = useRef<Record<string, string[]>>({});
   const cloudSyncTimerRef = useRef<number | null>(null);
+  const apiTokenRef = useRef<string | null>(null);
+
+  const applyApiToken = useCallback((token: string | null) => {
+    apiTokenRef.current = token;
+    setApiToken(token);
+  }, []);
 
   const updateCache = useCallback((updater: (prev: CachedState) => CachedState) => {
     setCache((prev) => {
@@ -321,13 +370,39 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (!res.ok) return;
         const data = (await res.json()) as {
           ok?: boolean;
-          store?: Partial<CachedState> & { deletedIds?: Record<string, string[]> };
+          store?: Partial<CachedState> & {
+            deletedIds?: Record<string, string[]>;
+            roles?: RoleDefinition[];
+            permissions?: PermissionDefinition[];
+            departments?: DepartmentUnit[];
+            leaveTypes?: LeaveTypePolicy[];
+            annualHolidays?: AnnualHoliday[];
+            auditLogs?: AuditLogEntry[];
+          };
         };
         if (!data.ok || !data.store || cancelled) return;
 
         const serverStore = data.store;
         if (serverStore.deletedIds && typeof serverStore.deletedIds === 'object') {
           deletedIdsRef.current = serverStore.deletedIds;
+        }
+        if (Array.isArray(serverStore.roles) && serverStore.roles.length > 0) {
+          setRbacRolesState(serverStore.roles);
+        }
+        if (Array.isArray(serverStore.permissions) && serverStore.permissions.length > 0) {
+          setRbacPermissionsState(serverStore.permissions);
+        }
+        if (Array.isArray(serverStore.departments) && serverStore.departments.length > 0) {
+          setDepartmentsState(serverStore.departments);
+        }
+        if (Array.isArray(serverStore.leaveTypes) && serverStore.leaveTypes.length > 0) {
+          setLeaveTypesState(serverStore.leaveTypes);
+        }
+        if (Array.isArray(serverStore.annualHolidays) && serverStore.annualHolidays.length > 0) {
+          setAnnualHolidaysState(serverStore.annualHolidays);
+        }
+        if (Array.isArray(serverStore.auditLogs)) {
+          setAuditLogsState(serverStore.auditLogs);
         }
 
         let mergedForSync: CachedState | null = null;
@@ -392,6 +467,39 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
+  const exchangeFirebaseToken = useCallback(async (user: User): Promise<string | null> => {
+    try {
+      if (!user.emailVerified) return null;
+      const idToken = await user.getIdToken();
+      const resp = await fetch('/api/auth/firebase-token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ idToken }),
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { success?: boolean; token?: string };
+      if (data.success && data.token) {
+        applyApiToken(data.token);
+        return data.token;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, [applyApiToken]);
+
+  const ensureApiToken = useCallback(async (): Promise<string | null> => {
+    if (apiTokenRef.current) return apiTokenRef.current;
+    const user = auth.currentUser;
+    if (user && user.emailVerified) {
+      return exchangeFirebaseToken(user);
+    }
+    return null;
+  }, [exchangeFirebaseToken]);
+
   // Firebase Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
@@ -405,9 +513,53 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
           // ignore
         }
       }
+      if (user && user.emailVerified) {
+        void exchangeFirebaseToken(user);
+      }
     });
     return () => unsub();
-  }, []);
+  }, [exchangeFirebaseToken]);
+
+  // Sync full employee directory from RBAC server whenever apiToken is acquired
+  useEffect(() => {
+    if (!apiToken) return;
+    let cancelled = false;
+    const syncEmployeesFromApi = async () => {
+      try {
+        const resp = await fetch('/api/employees?includeDeleted=true', {
+          headers: {
+            Authorization: `Bearer ${apiToken}`,
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        });
+        if (!resp.ok || cancelled) return;
+        const json = (await resp.json()) as { success?: boolean; employees?: StaffMember[] };
+        if (!json.success || !Array.isArray(json.employees) || cancelled) return;
+        const delStaff = new Set(deletedIdsRef.current.staff || []);
+        updateCache((prev) => ({
+          ...prev,
+          staff: mergeRecordArrays(
+            json.employees!.map((emp) => {
+              const prevMatch = prev.staff.find((s) => s.id === emp.id);
+              return {
+                ...(prevMatch || {}),
+                ...emp,
+                pinHash: prevMatch?.pinHash || DEFAULT_PIN_SEED_HASH,
+              };
+            }),
+            prev.staff,
+            Array.from(delStaff)
+          ),
+        }));
+      } catch {
+        // Ignore transient offline error
+      }
+    };
+    void syncEmployeesFromApi();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiToken, updateCache]);
 
   const isCloudSynced = Boolean(firebaseUser && firebaseUser.emailVerified);
 
@@ -510,19 +662,48 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const mergeStaff = () => {
       if (latestDir.length === 0) return;
+      const delStaff = new Set(deletedIdsRef.current.staff || []);
       updateCache((prev) => {
-        const merged: StaffMember[] = latestDir.map((d) => {
-          const priv = latestPrivate[d.id!] || {};
-          const existing = prev.staff.find((s) => s.id === d.id);
-          return {
-            ...(d as StaffMember),
-            email: priv.email ?? existing?.email ?? '',
-            phone: priv.phone ?? existing?.phone ?? '',
-            pinHash: priv.pinHash ?? existing?.pinHash ?? '',
-            authUid: priv.authUid ?? d.authUid ?? existing?.authUid,
-          };
-        });
-        return { ...prev, staff: merged };
+        const cloudIds = new Set<string>();
+        const mergedFromCloud: StaffMember[] = latestDir
+          .filter((d) => Boolean(d.id && !delStaff.has(d.id)))
+          .map((d) => {
+            cloudIds.add(d.id!);
+            const priv = latestPrivate[d.id!] || {};
+            const existing = prev.staff.find((s) => s.id === d.id);
+            const isLegacyAdminDoc =
+              d.id === 'staff_01' &&
+              (d.fullName === 'ผู้ดูแลระบบ' || d.employeeCode === '1');
+            const combined: StaffMember = {
+              ...(existing || {}),
+              ...(d as StaffMember),
+              ...(isLegacyAdminDoc
+                ? {
+                    employeeCode: 'ADM0001',
+                    username: 'krisphipat.admin',
+                    fullName: 'นายกริชพิพัฒน์ สลับทอง',
+                    prefix: 'นาย',
+                    firstName: 'กริชพิพัฒน์',
+                    lastName: 'สลับทอง',
+                    position: 'Admin / System Administrator',
+                    rbacRole: 'SUPER_ADMIN' as RbacRoleCode,
+                  }
+                : {}),
+              email: priv.email ?? existing?.email ?? '',
+              phone: priv.phone ?? existing?.phone ?? '',
+              pinHash: priv.pinHash || existing?.pinHash || DEFAULT_PIN_SEED_HASH,
+              authUid: priv.authUid ?? d.authUid ?? existing?.authUid,
+            };
+            return {
+              ...combined,
+              rbacRole: mapUserRoleToRbac(combined.role, combined.rbacRole),
+              rbacStatus: mapStatusToRbac(combined.status, combined.rbacStatus),
+            };
+          });
+        const localOnlyStaff = prev.staff.filter(
+          (s) => s && s.id && !cloudIds.has(s.id) && !delStaff.has(s.id)
+        );
+        return { ...prev, staff: [...mergedFromCloud, ...localOnlyStaff] };
       });
     };
 
@@ -714,10 +895,64 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCurrentStaffId(guestStaff.id);
         localStorage.setItem('rk_active_staff_id', guestStaff.id);
       }
+      if (result.user.emailVerified) {
+        void exchangeFirebaseToken(result.user);
+      }
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบด้วย Google Workspace ได้';
       return { ok: false, error: msg };
+    }
+  };
+
+  const loginWithPassword = async (
+    username: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const resp = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      const data = (await resp.json()) as {
+        success?: boolean;
+        token?: string;
+        user?: StaffMember;
+        message?: string;
+      };
+      if (!resp.ok || !data.success || !data.token || !data.user) {
+        return { ok: false, error: data.message || 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง' };
+      }
+
+      applyApiToken(data.token);
+      updateCache((prev) => {
+        const existing = prev.staff.find((s) => s.id === data.user!.id);
+        const mergedStaff: StaffMember = {
+          ...(existing || {}),
+          ...data.user!,
+          pinHash: existing?.pinHash || '',
+        };
+        const exists = prev.staff.some((s) => s.id === mergedStaff.id);
+        return {
+          ...prev,
+          staff: exists
+            ? prev.staff.map((s) => (s.id === mergedStaff.id ? mergedStaff : s))
+            : [mergedStaff, ...prev.staff],
+        };
+      });
+      setCurrentStaffId(data.user.id);
+      try {
+        localStorage.setItem('rk_active_staff_id', data.user.id);
+      } catch {
+        // ignore
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ยืนยันตัวตนได้' };
     }
   };
 
@@ -727,21 +962,47 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     mode: 'code' | 'email'
   ): Promise<{ ok: boolean; error?: string }> => {
     const cleanId = identifier.trim().toLowerCase();
-    const matched = cache.staff.find((s) =>
-      mode === 'code'
-        ? s.employeeCode.toLowerCase() === cleanId
-        : s.email.toLowerCase() === cleanId
+    const matched = cache.staff.find(
+      (s) =>
+        s.rbacStatus !== 'DELETED' &&
+        (mode === 'code'
+          ? s.employeeCode.toLowerCase() === cleanId
+          : s.email.toLowerCase() === cleanId)
     );
     if (!matched) {
       return { ok: false, error: mode === 'code' ? 'ไม่พบรหัสพนักงานในระบบ' : 'ไม่พบอีเมลนี้ในระบบ' };
     }
-    if (matched.status === 'Inactive') {
+    if (matched.status === 'Inactive' || (matched.rbacStatus && matched.rbacStatus !== 'ACTIVE')) {
       return { ok: false, error: 'บัญชีนี้ถูกระงับสิทธิ์การใช้งาน กรุณาติดต่อผู้ดูแลระบบ' };
     }
     const enteredHash = await sha256Hex(pin.trim());
     if (enteredHash !== matched.pinHash) {
       return { ok: false, error: 'รหัส PIN ไม่ถูกต้อง (ค่าเริ่มต้นระบบคือ 123456)' };
     }
+
+    // Best-effort obtain server JWT seamlessly in memory for RBAC API calls
+    try {
+      const resp = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({
+          username: matched.username || matched.employeeCode,
+          password: pin.trim(),
+        }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as { success?: boolean; token?: string };
+        if (data.success && data.token) {
+          applyApiToken(data.token);
+        }
+      }
+    } catch {
+      // Offline cache login continues
+    }
+
     setCurrentStaffId(matched.id);
     localStorage.setItem('rk_active_staff_id', matched.id);
     return { ok: true };
@@ -749,12 +1010,45 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const switchDutyStaff = async (staffId: string, pin?: string): Promise<{ ok: boolean; error?: string }> => {
     const target = cache.staff.find((s) => s.id === staffId);
-    if (!target) return { ok: false, error: 'ไม่พบข้อมูลบุคลากร' };
-    if (target.status === 'Inactive') return { ok: false, error: 'บุคลากรนี้สถานะ Inactive' };
-    if (currentStaff?.role !== 'Admin' && pin !== undefined) {
+    if (!target || target.rbacStatus === 'DELETED') return { ok: false, error: 'ไม่พบข้อมูลบุคลากร' };
+    if (target.status === 'Inactive' || (target.rbacStatus && target.rbacStatus !== 'ACTIVE')) {
+      return { ok: false, error: 'บุคลากรนี้ถูกระงับสิทธิ์การใช้งาน' };
+    }
+    const isAdminActor =
+      currentStaff?.role === 'Admin' ||
+      currentStaff?.rbacRole === 'SUPER_ADMIN' ||
+      currentStaff?.rbacRole === 'ADMIN';
+    if (!isAdminActor && pin !== undefined) {
       const hash = await sha256Hex(pin.trim());
       if (hash !== target.pinHash) return { ok: false, error: 'รหัส PIN สำหรับสลับเวรไม่ถูกต้อง' };
     }
+
+    if (pin && pin.trim()) {
+      try {
+        const resp = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            username: target.username || target.employeeCode,
+            password: pin.trim(),
+          }),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as { success?: boolean; token?: string };
+          applyApiToken(data.success && data.token ? data.token : null);
+        } else {
+          applyApiToken(null);
+        }
+      } catch {
+        applyApiToken(null);
+      }
+    } else if (target.id !== currentStaff?.id) {
+      applyApiToken(null);
+    }
+
     setCurrentStaffId(target.id);
     localStorage.setItem('rk_active_staff_id', target.id);
     return { ok: true };
@@ -774,12 +1068,66 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const logout = async () => {
+    const tokenSnapshot = apiTokenRef.current || apiToken;
+    applyApiToken(null);
     setCurrentStaffId(null);
     localStorage.removeItem('rk_active_staff_id');
+    if (tokenSnapshot) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokenSnapshot}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      }).catch(() => undefined);
+    }
     if (auth.currentUser) {
       await signOut(auth);
     }
   };
+
+  const apiRequest = useCallback(
+    async <T = unknown,>(
+      url: string,
+      init: RequestInit = {}
+    ): Promise<{ ok: boolean; status: number; data?: T; message?: string }> => {
+      try {
+        const headers = new Headers(init.headers);
+        headers.set('X-Requested-With', 'XMLHttpRequest');
+        if (init.body && !headers.has('Content-Type')) {
+          headers.set('Content-Type', 'application/json');
+        }
+        let activeToken = apiTokenRef.current || apiToken;
+        if (!activeToken && auth.currentUser?.emailVerified) {
+          activeToken = await exchangeFirebaseToken(auth.currentUser);
+        }
+        if (activeToken) {
+          headers.set('Authorization', `Bearer ${activeToken}`);
+        }
+        const resp = await fetch(url, { ...init, headers });
+        const json = (await resp.json().catch(() => ({}))) as T & {
+          success?: boolean;
+          message?: string;
+        };
+        if (!resp.ok) {
+          return {
+            ok: false,
+            status: resp.status,
+            data: json,
+            message: json.message || `เกิดข้อผิดพลาด (${resp.status})`,
+          };
+        }
+        return { ok: true, status: resp.status, data: json };
+      } catch (err) {
+        return {
+          ok: false,
+          status: 0,
+          message: err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้',
+        };
+      }
+    },
+    [apiToken, exchangeFirebaseToken]
+  );
 
   const mapStateKey = (colName: string): keyof CachedState | null => {
     const map: Record<string, keyof CachedState> = {
@@ -898,9 +1246,13 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const saveStaffMember = async (member: StaffMember, isNew: boolean) => {
     const nowIso = new Date().toISOString();
-    const nextMember = {
+    const ensuredPinHash = member.pinHash || DEFAULT_PIN_SEED_HASH;
+    const ensuredStartDate = member.startDate || member.hireDate || nowIso.slice(0, 10);
+    const nextMember: StaffMember = {
       ...member,
       orgId: ORG_ID,
+      startDate: ensuredStartDate,
+      pinHash: ensuredPinHash,
       updatedAt: nowIso,
       createdAt: isNew ? nowIso : member.createdAt || nowIso,
     };
@@ -914,46 +1266,57 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
     });
 
-    void postJsonSafe('/api/storage/upsert', {
+    await postJsonSafe('/api/storage/upsert', {
       staffMember: nextMember,
     });
 
     if (isCloudSynced && firebaseUser) {
       try {
-        const dirPayload: Record<string, unknown> = {
-          id: member.id,
-          orgId: ORG_ID,
+        const dirRef = doc(db, 'staff_directory', member.id);
+        const privRef = doc(db, 'staff_private', member.id);
+        const [dirSnap, privSnap] = await Promise.all([getDoc(dirRef), getDoc(privRef)]);
+
+        const mutableDirFields: Record<string, unknown> = {
           employeeCode: member.employeeCode,
           fullName: member.fullName,
-          department: member.department,
-          position: member.position,
-          startDate: member.startDate,
+          department: member.department || 'สำนักงานมูลนิธิร่วมกุศลสมุทรปราการ',
+          position: member.position || 'เจ้าหน้าที่',
+          startDate: ensuredStartDate,
           role: member.role,
           status: member.status,
           ...(member.authUid ? { authUid: member.authUid } : {}),
           ...(member.signatureDataUrl ? { signatureDataUrl: member.signatureDataUrl } : {}),
           updatedAt: serverTimestamp(),
         };
+
+        if (!dirSnap.exists()) {
+          await setDoc(dirRef, {
+            id: member.id,
+            orgId: ORG_ID,
+            ...mutableDirFields,
+            createdBy: firebaseUser.uid,
+            createdAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(dirRef, mutableDirFields);
+        }
+
         const privPayload: Record<string, unknown> = {
           staffId: member.id,
           ...(member.authUid ? { authUid: member.authUid } : {}),
-          email: member.email,
-          phone: member.phone,
-          pinHash: member.pinHash,
+          email: member.email || '',
+          phone: member.phone || '',
+          pinHash: ensuredPinHash,
           updatedAt: serverTimestamp(),
         };
 
-        if (isNew) {
-          dirPayload.createdBy = firebaseUser.uid;
-          dirPayload.createdAt = serverTimestamp();
-          await setDoc(doc(db, 'staff_directory', member.id), dirPayload);
-          await setDoc(doc(db, 'staff_private', member.id), privPayload);
+        if (!privSnap.exists()) {
+          await setDoc(privRef, privPayload);
         } else {
-          await updateDoc(doc(db, 'staff_directory', member.id), dirPayload);
-          await updateDoc(doc(db, 'staff_private', member.id), privPayload);
+          await updateDoc(privRef, privPayload);
         }
       } catch (err) {
-        handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `staff_directory/${member.id}`);
+        console.warn('Firestore staff mirror warning:', err instanceof Error ? err.message : err);
       }
     }
   };
@@ -967,7 +1330,7 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
       staff: prev.staff.filter((s) => s.id !== staffId),
     }));
 
-    void postJsonSafe('/api/storage/upsert', {
+    await postJsonSafe('/api/storage/upsert', {
       deleteStaffId: staffId,
     });
 
@@ -976,7 +1339,7 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await deleteDoc(doc(db, 'staff_directory', staffId));
         await deleteDoc(doc(db, 'staff_private', staffId));
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `staff_directory/${staffId}`);
+        console.warn('Firestore staff delete warning:', err instanceof Error ? err.message : err);
       }
     }
   };
@@ -1106,13 +1469,38 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const activeRole: UserRole = currentStaff?.role || 'Staff';
-  const canApproveTier1 = activeRole === 'Admin' || activeRole === 'Manager' || activeRole === 'Supervisor';
-  const canApproveTier2 = activeRole === 'Admin' || activeRole === 'Manager';
+  const activeRbacRole: RbacRoleCode = mapUserRoleToRbac(currentStaff?.role, currentStaff?.rbacRole);
+  const hasRbacPermission = useCallback(
+    (permission: PermissionCode) => hasPermissionAccess(activeRbacRole, permission, rbacRoles),
+    [activeRbacRole, rbacRoles]
+  );
+
+  const canApproveTier1 =
+    activeRole === 'Admin' ||
+    activeRole === 'Manager' ||
+    activeRole === 'Supervisor' ||
+    hasRbacPermission('approval.approve');
+  const canApproveTier2 =
+    activeRole === 'Admin' ||
+    activeRole === 'Manager' ||
+    activeRbacRole === 'SUPER_ADMIN' ||
+    activeRbacRole === 'ADMIN' ||
+    activeRbacRole === 'MANAGER';
   const canManageRegistry =
-    activeRole === 'Admin' || activeRole === 'Manager' || activeRole === 'Registrar';
+    activeRole === 'Admin' ||
+    activeRole === 'Manager' ||
+    activeRole === 'Registrar' ||
+    hasRbacPermission('document.create');
   const canDeleteRegistry =
-    activeRole === 'Admin' || activeRole === 'Manager' || activeRole === 'Registrar';
-  const canManageUsers = activeRole === 'Admin';
+    activeRole === 'Admin' ||
+    activeRole === 'Manager' ||
+    activeRole === 'Registrar' ||
+    hasRbacPermission('document.delete');
+  const canManageUsers =
+    activeRole === 'Admin' ||
+    activeRbacRole === 'SUPER_ADMIN' ||
+    activeRbacRole === 'ADMIN' ||
+    activeRbacRole === 'HR';
 
   return (
     <EOfficeContext.Provider
@@ -1123,13 +1511,30 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isCloudSynced,
         isOnline,
         currentStaff,
+        apiToken,
+        rbacRoles,
+        rbacPermissions,
+        departments,
+        leaveTypes,
+        annualHolidays,
+        auditLogs,
         soundEnabled,
         setSoundEnabled,
         loginWithGoogle,
+        loginWithPassword,
         loginWithCredentials,
         switchDutyStaff,
         changeOwnPin,
         logout,
+        ensureApiToken,
+        apiRequest,
+        hasRbacPermission,
+        setRbacRolesState,
+        setRbacPermissionsState,
+        setDepartmentsState,
+        setLeaveTypesState,
+        setAnnualHolidaysState,
+        setAuditLogsState,
         pushNotification,
         markAllNotificationsRead,
         saveRecord,

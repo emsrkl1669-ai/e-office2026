@@ -60,6 +60,7 @@ export const LeaveRequestModule: React.FC = () => {
   const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [medicalCertName, setMedicalCertName] = useState('');
   const [medicalCertData, setMedicalCertData] = useState('');
+  const [medicalCertPromptOpen, setMedicalCertPromptOpen] = useState(false);
   const [applicantSig, setApplicantSig] = useState<ElectronicSignature | undefined>(undefined);
   const [formError, setFormError] = useState('');
 
@@ -186,7 +187,8 @@ export const LeaveRequestModule: React.FC = () => {
       }
 
       if (leaveType === 'ลาป่วย' && !medicalCertName) {
-        setFormError('การลาป่วยบังคับแนบใบรับรองแพทย์ (JPG, PNG หรือ PDF) ก่อนส่งคำขอ');
+        setFormError('การลาป่วยบังคับแนบใบรับรองแพทย์ (PNG, JPG หรือ PDF) ทุกครั้ง กรุณาอัปโหลดเอกสารในหน้าต่างที่เปิดขึ้น');
+        setMedicalCertPromptOpen(true);
         return;
       }
     }
@@ -691,6 +693,48 @@ export const LeaveRequestModule: React.FC = () => {
                 </div>
               </div>
 
+              {/* Rule 1 & Rule 2: Automatic Tenure & Leave Entitlement Enforcement */}
+              {requestCategory === 'leave' && quota && (
+                <>
+                  {leaveType === 'ลาพักผ่อน' && !quota.isEligibleForAnnualLeave ? (
+                    <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 space-y-1">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>ยังไม่มีสิทธิ์ยื่นลาพักผ่อน (อายุงานยังไม่ครบ 1 ปี)</span>
+                      </div>
+                      <p>
+                        ระเบียบการลา: พนักงานที่อายุงานยังไม่ถึง 1 ปี ได้รับสิทธิ์ลากิจปีละ 3 วันเท่านั้น (ยังไม่ได้รับสิทธิ์ลาพักผ่อน) —
+                        อายุงานปัจจุบันของคุณ: <strong>{quota.tenureYears} ปี {quota.tenureMonths} เดือน</strong> (เริ่มงาน {formatThaiDate(currentStaff?.startDate)})
+                      </p>
+                      <p className="font-medium text-red-900">
+                        ระบบระงับการส่งคำขอลาพักผ่อนจนกว่าจะมีอายุงานครบ 1 ปี กรุณาเลือก &quot;ลากิจ&quot; หรือ &quot;ลาป่วย&quot; แทน
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-blue-950 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold">สรุปสิทธิ์การลาของคุณ:</span>{' '}
+                        {quota.isEligibleForAnnualLeave
+                          ? `ลาพักผ่อนคงเหลือ ${quota.remainingAnnual} / ${quota.annualQuota} วัน`
+                          : 'ลาพักผ่อน: ยังไม่ครบ 1 ปี'}
+                        {' · '}
+                        <span>ลากิจคงเหลือ {quota.remainingPersonal} / {quota.personalQuota} วัน</span>
+                      </div>
+                      {leaveType === 'ลาพักผ่อน' && quota.isEligibleForAnnualLeave && totalDays > quota.remainingAnnual && (
+                        <span className="font-semibold text-red-700">
+                          วันลาเกินสิทธิ์คงเหลือ ({totalDays} &gt; {quota.remainingAnnual} วัน)
+                        </span>
+                      )}
+                      {leaveType === 'ลากิจ' && totalDays > quota.remainingPersonal && (
+                        <span className="font-semibold text-red-700">
+                          วันลาเกินสิทธิ์คงเหลือ ({totalDays} &gt; {quota.remainingPersonal} วัน)
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div>
                   <span className="text-xs text-slate-500">ชื่อผู้ยื่น (ดึงจากระบบ Login)</span>
@@ -758,12 +802,21 @@ export const LeaveRequestModule: React.FC = () => {
 
               {requestCategory === 'leave' && leaveType === 'ลาป่วย' && (
                 <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg space-y-2">
-                  <div className="text-xs font-semibold text-amber-900">
-                    บังคับแนบใบรับรองแพทย์ (JPG, PNG, PDF)
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-amber-900">
+                      บังคับแนบใบรับรองแพทย์ (PNG, JPG, PDF) ทุกครั้ง
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMedicalCertPromptOpen(true)}
+                      className="text-xs font-medium text-amber-900 underline hover:text-amber-700"
+                    >
+                      เปิดหน้าต่างอัปโหลด
+                    </button>
                   </div>
                   <label className="flex items-center gap-2 px-3 py-2 bg-white border border-dashed border-amber-400 rounded-lg text-xs text-slate-700 cursor-pointer hover:bg-amber-50/50">
                     <Upload className="w-4 h-4 text-amber-700" />
-                    <span>{medicalCertName || 'อัปโหลดใบรับรองแพทย์...'}</span>
+                    <span>{medicalCertName || 'คลิกเพื่ออัปโหลดใบรับรองแพทย์ (PNG, JPG, PDF)...'}</span>
                     <input
                       type="file"
                       accept=".jpg,.jpeg,.png,.pdf"
@@ -822,12 +875,82 @@ export const LeaveRequestModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C]"
+                  disabled={
+                    requestCategory === 'leave' &&
+                    Boolean(quota) &&
+                    ((leaveType === 'ลาพักผ่อน' &&
+                      (!quota!.isEligibleForAnnualLeave || totalDays > quota!.remainingAnnual)) ||
+                      (leaveType === 'ลากิจ' && totalDays > quota!.remainingPersonal))
+                  }
+                  className="px-4 py-2 text-sm font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C] disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   ส่งคำร้องเข้าระบบอนุมัติ
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Rule 3: Immediate Medical Certificate Upload Dialog */}
+      {medicalCertPromptOpen && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-amber-800">
+                <Upload className="w-5 h-5" />
+                <h3 className="font-display text-base font-semibold text-slate-900">
+                  แนบใบรับรองแพทย์ (ลาป่วย)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMedicalCertPromptOpen(false)}
+                className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
+              ตามระเบียบการลาป่วยของมูลนิธิฯ ระบบบังคับให้ผู้ยื่นคำร้องแนบหลักฐานใบรับรองแพทย์ทุกครั้ง (รองรับไฟล์ <strong>PNG, JPG, PDF</strong>) ก่อนส่งคำร้องเข้าระบบอนุมัติ
+            </div>
+
+            <label className="flex flex-col items-center justify-center gap-2 p-6 bg-slate-50 border-2 border-dashed border-amber-400 rounded-xl text-center cursor-pointer hover:bg-amber-50/40 transition-colors">
+              <Upload className="w-7 h-7 text-amber-700" />
+              <div className="text-xs font-medium text-slate-800">
+                {medicalCertName ? `ไฟล์ที่เลือก: ${medicalCertName}` : 'คลิกเพื่อเลือกไฟล์ใบรับรองแพทย์'}
+              </div>
+              <div className="text-[11px] text-slate-500">รองรับไฟล์ .png, .jpg, .jpeg, .pdf</div>
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.pdf"
+                onChange={(e) => {
+                  handleMedicalCertUpload(e);
+                }}
+                className="hidden"
+              />
+            </label>
+
+            {medicalCertData && medicalCertData.startsWith('data:image/') && (
+              <div className="border border-slate-200 rounded-lg p-2 bg-slate-50">
+                <img
+                  src={medicalCertData}
+                  alt="ตัวอย่างใบรับรองแพทย์"
+                  className="max-h-40 mx-auto object-contain rounded"
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setMedicalCertPromptOpen(false)}
+                className="px-4 py-2 text-xs font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C]"
+              >
+                {medicalCertName ? 'ยืนยันเอกสารแนบ' : 'ปิดหน้าต่าง'}
+              </button>
+            </div>
           </div>
         </div>
       )}

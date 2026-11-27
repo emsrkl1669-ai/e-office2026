@@ -8,6 +8,7 @@ import {
   Flame,
   FlameKindling,
   Package,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
@@ -30,6 +31,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     repairs,
     pavilionRequests,
     fireReliefRequests,
+    canManageUsers,
   } = useEOffice();
 
   const pendingLeaves = leaveRequests.filter(
@@ -77,6 +79,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           >
             ลงทะเบียนหนังสือรับ
           </button>
+          {canManageUsers && (
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap"
+            >
+              <Users className="w-3.5 h-3.5" />
+              จัดการข้อมูลพนักงาน
+            </button>
+          )}
         </div>
       </div>
 
