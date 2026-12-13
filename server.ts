@@ -26,6 +26,9 @@ interface StorePayload extends RbacStoreSlice {
   auditLogs: AuditLogEntry[];
   onlineSessions: Record<string, { employeeId: string; lastSeen: string; device?: string; ipAddress?: string }>;
   incomingDocs: unknown[];
+  documentAssignments: unknown[];
+  documentComments: unknown[];
+  documentTracking: unknown[];
   outgoingDocs: unknown[];
   leaveRequests: unknown[];
   medicalItems: unknown[];
@@ -51,6 +54,9 @@ interface StorePayload extends RbacStoreSlice {
 
 const COLLECTION_TO_STATE_KEY: Record<string, keyof StorePayload> = {
   incoming_docs: 'incomingDocs',
+  document_assignments: 'documentAssignments',
+  document_comments: 'documentComments',
+  document_tracking: 'documentTracking',
   outgoing_docs: 'outgoingDocs',
   leave_requests: 'leaveRequests',
   medical_items: 'medicalItems',
@@ -78,6 +84,9 @@ const ARRAY_KEYS: (keyof StorePayload)[] = [
   'leaveTypes',
   'annualHolidays',
   'incomingDocs',
+  'documentAssignments',
+  'documentComments',
+  'documentTracking',
   'outgoingDocs',
   'leaveRequests',
   'medicalItems',
@@ -127,6 +136,9 @@ function createEmptyStore(): StorePayload {
     auditLogs: [],
     onlineSessions: {},
     incomingDocs: [],
+    documentAssignments: [],
+    documentComments: [],
+    documentTracking: [],
     outgoingDocs: [],
     leaveRequests: [],
     medicalItems: [],

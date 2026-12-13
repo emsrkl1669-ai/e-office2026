@@ -36,6 +36,9 @@ import {
   AppSettings,
   AuditLogEntry,
   DepartmentUnit,
+  DocumentAssignment,
+  DocumentComment,
+  DocumentTrackingLog,
   EquipmentLoan,
   FireReliefRequest,
   FuelLogRecord,
@@ -87,6 +90,9 @@ const LEGACY_SAMPLE_RECORD_IDS: Record<string, string[]> = {
 interface CachedState {
   staff: StaffMember[];
   incomingDocs: RegistryDocument[];
+  documentAssignments: DocumentAssignment[];
+  documentComments: DocumentComment[];
+  documentTracking: DocumentTrackingLog[];
   outgoingDocs: RegistryDocument[];
   leaveRequests: LeaveRequest[];
   medicalItems: InventoryItem[];
@@ -114,6 +120,9 @@ function getDefaultCache(): CachedState {
   return {
     staff: SEED_STAFF,
     incomingDocs: [],
+    documentAssignments: [],
+    documentComments: [],
+    documentTracking: [],
     outgoingDocs: [],
     leaveRequests: [],
     medicalItems: [],
@@ -192,6 +201,9 @@ function saveLocalCache(state: CachedState) {
 const PERSISTED_ARRAY_KEYS: (keyof Omit<CachedState, 'settings'>)[] = [
   'staff',
   'incomingDocs',
+  'documentAssignments',
+  'documentComments',
+  'documentTracking',
   'outgoingDocs',
   'leaveRequests',
   'medicalItems',
@@ -835,6 +847,9 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
 
     subscribeCol('incoming_docs', 'incomingDocs');
+    subscribeCol('document_assignments', 'documentAssignments');
+    subscribeCol('document_comments', 'documentComments');
+    subscribeCol('document_tracking', 'documentTracking');
     subscribeCol('outgoing_docs', 'outgoingDocs');
     subscribeCol('leave_requests', 'leaveRequests');
     subscribeCol('medical_items', 'medicalItems');
@@ -1172,6 +1187,9 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const mapStateKey = (colName: string): keyof CachedState | null => {
     const map: Record<string, keyof CachedState> = {
       incoming_docs: 'incomingDocs',
+      document_assignments: 'documentAssignments',
+      document_comments: 'documentComments',
+      document_tracking: 'documentTracking',
       outgoing_docs: 'outgoingDocs',
       leave_requests: 'leaveRequests',
       medical_items: 'medicalItems',

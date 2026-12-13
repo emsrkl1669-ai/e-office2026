@@ -117,18 +117,121 @@ service cloud.firestore {
 
     function isValidRegistryDoc(data) {
       return data.keys().hasAll(['id', 'orgId', 'docNumber', 'docDate', 'fromOrg', 'toOrg', 'subject', 'handlerName', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'docDate', 'fromOrg', 'toOrg', 'subject', 'handlerName', 'attachmentName', 'attachmentData', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'docNumber', 'docDate', 'receiveTime', 'sourceDocNo', 'sourceDocDate',
+          'documentCategory', 'documentSubType', 'receiveChannel', 'priority', 'confidentiality',
+          'fromOrg', 'senderName', 'toOrg', 'subject', 'detail', 'handlerName',
+          'attachmentName', 'attachmentData', 'attachmentMime', 'attachmentSizeKb', 'maxAttachmentKb',
+          'ocrText', 'notes', 'workflowStep', 'trackingStatus', 'assignedDept', 'assignedToId',
+          'assignedToName', 'dueDate', 'instructionType', 'instructionText', 'executiveSignature',
+          'actionResultNote', 'closedAt', 'closedBy', 'linkedOutgoingId', 'linkedOutgoingDocNo',
+          'linkedIncomingId', 'linkedIncomingDocNo', 'createdBy', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
         && isNonEmptyStr(data.docNumber, 64)
         && isNonEmptyStr(data.docDate, 20)
+        && isOptStr(data, 'receiveTime', 16)
+        && isOptStr(data, 'sourceDocNo', 100)
+        && isOptStr(data, 'sourceDocDate', 20)
+        && (!('documentCategory' in data) || data.documentCategory in ['ภายนอก', 'ภายใน'])
+        && isOptStr(data, 'documentSubType', 100)
+        && isOptStr(data, 'receiveChannel', 100)
+        && (!('priority' in data) || data.priority in ['ปกติ', 'ด่วน', 'ด่วนมาก', 'ด่วนที่สุด'])
+        && (!('confidentiality' in data) || data.confidentiality in ['ปกติ', 'ลับ', 'ลับมาก', 'ลับที่สุด'])
         && isNonEmptyStr(data.fromOrg, 200)
+        && isOptStr(data, 'senderName', 150)
         && isNonEmptyStr(data.toOrg, 200)
         && isNonEmptyStr(data.subject, 500)
+        && isOptStr(data, 'detail', 2000)
         && isNonEmptyStr(data.handlerName, 150)
         && isOptStr(data, 'attachmentName', 255)
-        && isOptStr(data, 'attachmentData', 500000)
+        && isOptStr(data, 'attachmentData', 800000)
+        && isOptStr(data, 'attachmentMime', 120)
+        && (!('attachmentSizeKb' in data) || (data.attachmentSizeKb is number && data.attachmentSizeKb >= 0 && data.attachmentSizeKb <= 50000))
+        && (!('maxAttachmentKb' in data) || (data.maxAttachmentKb is number && data.maxAttachmentKb >= 100 && data.maxAttachmentKb <= 2000))
+        && isOptStr(data, 'ocrText', 30000)
         && isOptStr(data, 'notes', 1000)
+        && (!('workflowStep' in data) || (data.workflowStep is number && data.workflowStep >= 1 && data.workflowStep <= 8))
+        && (!('trackingStatus' in data) || data.trackingStatus in ['รับเรื่องแล้ว', 'อยู่ระหว่างดำเนินการ', 'รอข้อมูลเพิ่มเติม', 'รายงานผลแล้ว', 'ปิดงานแล้ว'])
+        && isOptStr(data, 'assignedDept', 120)
+        && isOptStr(data, 'assignedToId', 128)
+        && isOptStr(data, 'assignedToName', 150)
+        && isOptStr(data, 'dueDate', 20)
+        && isOptStr(data, 'instructionType', 100)
+        && isOptStr(data, 'instructionText', 1000)
+        && (!('executiveSignature' in data) || data.executiveSignature is map)
+        && isOptStr(data, 'actionResultNote', 2000)
+        && isOptStr(data, 'closedAt', 40)
+        && isOptStr(data, 'closedBy', 150)
+        && isOptStr(data, 'linkedOutgoingId', 128)
+        && isOptStr(data, 'linkedOutgoingDocNo', 64)
+        && isOptStr(data, 'linkedIncomingId', 128)
+        && isOptStr(data, 'linkedIncomingDocNo', 64)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentAssignment(data) {
+      return data.keys().hasAll(['id', 'orgId', 'documentId', 'docNumber', 'assignedToId', 'assignedToName', 'assignedDept', 'assignedById', 'assignedByName', 'dueDate', 'instructionType', 'instructionText', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'documentId', 'docNumber', 'assignedToId', 'assignedToName', 'assignedDept', 'assignedById', 'assignedByName', 'dueDate', 'instructionType', 'instructionText', 'status', 'progressNote', 'completedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.documentId)
+        && isNonEmptyStr(data.docNumber, 64)
+        && isNonEmptyStr(data.assignedToId, 128)
+        && isNonEmptyStr(data.assignedToName, 150)
+        && isNonEmptyStr(data.assignedDept, 120)
+        && isNonEmptyStr(data.assignedById, 128)
+        && isNonEmptyStr(data.assignedByName, 150)
+        && isNonEmptyStr(data.dueDate, 20)
+        && isNonEmptyStr(data.instructionType, 100)
+        && isNonEmptyStr(data.instructionText, 1000)
+        && data.status in ['รับเรื่องแล้ว', 'อยู่ระหว่างดำเนินการ', 'รอข้อมูลเพิ่มเติม', 'รายงานผลแล้ว', 'ปิดงานแล้ว']
+        && isOptStr(data, 'progressNote', 1500)
+        && isOptStr(data, 'completedAt', 40)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentComment(data) {
+      return data.keys().hasAll(['id', 'orgId', 'documentId', 'docNumber', 'authorId', 'authorName', 'authorRole', 'authorPosition', 'commentType', 'commentText', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'documentId', 'docNumber', 'authorId', 'authorName', 'authorRole', 'authorPosition', 'commentType', 'commentText', 'signature', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.documentId)
+        && isNonEmptyStr(data.docNumber, 64)
+        && isNonEmptyStr(data.authorId, 128)
+        && isNonEmptyStr(data.authorName, 150)
+        && isNonEmptyStr(data.authorRole, 64)
+        && isNonEmptyStr(data.authorPosition, 150)
+        && data.commentType in ['comment', 'instruction', 'progress', 'closure']
+        && isNonEmptyStr(data.commentText, 2000)
+        && (!('signature' in data) || data.signature is map)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentTracking(data) {
+      return data.keys().hasAll(['id', 'orgId', 'documentId', 'docNumber', 'workflowStep', 'stepLabel', 'trackingStatus', 'actionTitle', 'actorId', 'actorName', 'actorRole', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'documentId', 'docNumber', 'workflowStep', 'stepLabel', 'trackingStatus', 'actionTitle', 'actionDetail', 'actorId', 'actorName', 'actorRole', 'targetDept', 'targetPerson', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.documentId)
+        && isNonEmptyStr(data.docNumber, 64)
+        && data.workflowStep is number && data.workflowStep >= 1 && data.workflowStep <= 8
+        && isNonEmptyStr(data.stepLabel, 120)
+        && data.trackingStatus in ['รับเรื่องแล้ว', 'อยู่ระหว่างดำเนินการ', 'รอข้อมูลเพิ่มเติม', 'รายงานผลแล้ว', 'ปิดงานแล้ว']
+        && isNonEmptyStr(data.actionTitle, 200)
+        && isOptStr(data, 'actionDetail', 1000)
+        && isNonEmptyStr(data.actorId, 128)
+        && isNonEmptyStr(data.actorName, 150)
+        && isNonEmptyStr(data.actorRole, 64)
+        && isOptStr(data, 'targetDept', 120)
+        && isOptStr(data, 'targetPerson', 150)
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -804,9 +907,53 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(docId) && isValidRegistryDoc(incoming()) && incoming().id == docId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(docId) && isValidRegistryDoc(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (isRegistrar() && incoming().diff(existing()).affectedKeys().hasOnly(['docDate', 'fromOrg', 'toOrg', 'subject', 'handlerName', 'attachmentName', 'attachmentData', 'notes', 'updatedAt']))
+        ((isRegistrar() || isSupervisor() || isManager()) && incoming().diff(existing()).affectedKeys().hasOnly([
+          'docDate', 'receiveTime', 'sourceDocNo', 'sourceDocDate', 'documentCategory', 'documentSubType',
+          'receiveChannel', 'priority', 'confidentiality', 'fromOrg', 'senderName', 'toOrg', 'subject',
+          'detail', 'handlerName', 'attachmentName', 'attachmentData', 'attachmentMime', 'attachmentSizeKb',
+          'maxAttachmentKb', 'ocrText', 'notes', 'workflowStep', 'trackingStatus', 'assignedDept',
+          'assignedToId', 'assignedToName', 'dueDate', 'instructionType', 'instructionText',
+          'executiveSignature', 'actionResultNote', 'closedAt', 'closedBy',
+          'linkedOutgoingId', 'linkedOutgoingDocNo', 'updatedAt'
+        ])) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly([
+          'workflowStep', 'trackingStatus', 'actionResultNote', 'closedAt', 'closedBy',
+          'linkedOutgoingId', 'linkedOutgoingDocNo', 'updatedAt'
+        ]))
       );
       allow delete: if isRegistrar() && isValidId(docId);
+    }
+
+    match /document_assignments/{assignId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if (isRegistrar() || isSupervisor() || isManager()) && isValidId(assignId) && isValidDocumentAssignment(incoming()) && incoming().id == assignId && incoming().createdBy == request.auth.uid && exists(/databases/$(database)/documents/incoming_docs/$(incoming().documentId)) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(assignId) && isValidDocumentAssignment(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        isManager() ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressNote', 'completedAt', 'updatedAt'])
+      );
+      allow delete: if isAdmin() && isValidId(assignId);
+    }
+
+    match /document_comments/{commentId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(commentId) && isValidDocumentComment(incoming()) && incoming().id == commentId && incoming().createdBy == request.auth.uid && exists(/databases/$(database)/documents/incoming_docs/$(incoming().documentId)) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(commentId) && isValidDocumentComment(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        existing().createdBy == request.auth.uid
+      );
+      allow delete: if (isAdmin() || existing().createdBy == request.auth.uid) && isValidId(commentId);
+    }
+
+    match /document_tracking/{logId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidDocumentTracking(incoming()) && incoming().id == logId && incoming().createdBy == request.auth.uid && exists(/databases/$(database)/documents/incoming_docs/$(incoming().documentId)) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(logId) && isValidDocumentTracking(incoming()) && isImmutableOrgMeta();
+      allow delete: if isAdmin() && isValidId(logId);
     }
 
     match /outgoing_docs/{docId} {
@@ -815,7 +962,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(docId) && isValidRegistryDoc(incoming()) && incoming().id == docId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(docId) && isValidRegistryDoc(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (isRegistrar() && incoming().diff(existing()).affectedKeys().hasOnly(['docDate', 'fromOrg', 'toOrg', 'subject', 'handlerName', 'attachmentName', 'attachmentData', 'notes', 'updatedAt']))
+        (isRegistrar() && incoming().diff(existing()).affectedKeys().hasOnly(['docDate', 'fromOrg', 'toOrg', 'subject', 'handlerName', 'attachmentName', 'attachmentData', 'notes', 'linkedIncomingId', 'linkedIncomingDocNo', 'updatedAt']))
       );
       allow delete: if isRegistrar() && isValidId(docId);
     }

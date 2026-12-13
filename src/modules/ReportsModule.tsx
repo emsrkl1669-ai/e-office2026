@@ -63,10 +63,13 @@ export const ReportsModule: React.FC = () => {
         return incomingDocs.map((d) => ({
           เลขที่หนังสือรับ: d.docNumber,
           วันที่รับ: formatThaiDate(d.docDate),
+          ความสำคัญ: d.priority || 'ปกติ',
           จากหน่วยงาน: d.fromOrg,
           ถึงหน่วยงาน: d.toOrg,
           เรื่อง: d.subject,
+          ฝ่ายรับผิดชอบ: d.assignedDept || '-',
           ผู้รับหนังสือ: d.handlerName,
+          สถานะ: d.trackingStatus || 'รับเรื่องแล้ว',
         }));
       case 'outgoing':
         return outgoingDocs.map((d) => ({

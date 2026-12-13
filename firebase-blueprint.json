@@ -51,25 +51,126 @@
     },
     "IncomingDocument": {
       "title": "IncomingDocument",
-      "description": "Incoming official document registry record.",
+      "description": "Incoming official document registry record with 8-step routing, OCR text, executive instructions, and tracking.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orgId": { "type": "string", "maxLength": 64 },
         "docNumber": { "type": "string", "maxLength": 64 },
-        "receivedDate": { "type": "string", "maxLength": 20 },
+        "docDate": { "type": "string", "maxLength": 20 },
+        "receiveTime": { "type": "string", "maxLength": 16 },
+        "sourceDocNo": { "type": "string", "maxLength": 100 },
+        "sourceDocDate": { "type": "string", "maxLength": 20 },
+        "documentCategory": { "type": "string", "enum": ["ภายนอก", "ภายใน"] },
+        "documentSubType": { "type": "string", "maxLength": 100 },
+        "receiveChannel": { "type": "string", "maxLength": 100 },
+        "priority": { "type": "string", "enum": ["ปกติ", "ด่วน", "ด่วนมาก", "ด่วนที่สุด"] },
+        "confidentiality": { "type": "string", "enum": ["ปกติ", "ลับ", "ลับมาก", "ลับที่สุด"] },
         "fromOrg": { "type": "string", "maxLength": 200 },
+        "senderName": { "type": "string", "maxLength": 150 },
         "toOrg": { "type": "string", "maxLength": 200 },
         "subject": { "type": "string", "maxLength": 500 },
-        "receiverName": { "type": "string", "maxLength": 150 },
+        "detail": { "type": "string", "maxLength": 2000 },
+        "handlerName": { "type": "string", "maxLength": 150 },
         "attachmentName": { "type": "string", "maxLength": 255 },
-        "attachmentData": { "type": "string", "maxLength": 500000 },
+        "attachmentData": { "type": "string", "maxLength": 800000 },
+        "attachmentMime": { "type": "string", "maxLength": 120 },
+        "attachmentSizeKb": { "type": "number" },
+        "maxAttachmentKb": { "type": "number" },
+        "ocrText": { "type": "string", "maxLength": 30000 },
         "notes": { "type": "string", "maxLength": 1000 },
+        "workflowStep": { "type": "number" },
+        "trackingStatus": { "type": "string", "enum": ["รับเรื่องแล้ว", "อยู่ระหว่างดำเนินการ", "รอข้อมูลเพิ่มเติม", "รายงานผลแล้ว", "ปิดงานแล้ว"] },
+        "assignedDept": { "type": "string", "maxLength": 120 },
+        "assignedToId": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 150 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "instructionType": { "type": "string", "maxLength": 100 },
+        "instructionText": { "type": "string", "maxLength": 1000 },
+        "actionResultNote": { "type": "string", "maxLength": 2000 },
+        "closedAt": { "type": "string", "maxLength": 40 },
+        "closedBy": { "type": "string", "maxLength": 150 },
+        "linkedOutgoingId": { "type": "string", "maxLength": 128 },
+        "linkedOutgoingDocNo": { "type": "string", "maxLength": 64 },
+        "linkedIncomingId": { "type": "string", "maxLength": 128 },
+        "linkedIncomingDocNo": { "type": "string", "maxLength": 64 },
         "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "orgId", "docNumber", "receivedDate", "fromOrg", "toOrg", "subject", "receiverName", "createdBy", "createdAt", "updatedAt"]
+      "required": ["id", "orgId", "docNumber", "docDate", "fromOrg", "toOrg", "subject", "handlerName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DocumentAssignment": {
+      "title": "DocumentAssignment",
+      "description": "Department and officer task assignment linked to an incoming document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "documentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docNumber": { "type": "string", "maxLength": 64 },
+        "assignedToId": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 150 },
+        "assignedDept": { "type": "string", "maxLength": 120 },
+        "assignedById": { "type": "string", "maxLength": 128 },
+        "assignedByName": { "type": "string", "maxLength": 150 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "instructionType": { "type": "string", "maxLength": 100 },
+        "instructionText": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["รับเรื่องแล้ว", "อยู่ระหว่างดำเนินการ", "รอข้อมูลเพิ่มเติม", "รายงานผลแล้ว", "ปิดงานแล้ว"] },
+        "progressNote": { "type": "string", "maxLength": 1500 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "documentId", "docNumber", "assignedToId", "assignedToName", "assignedDept", "assignedById", "assignedByName", "dueDate", "instructionType", "instructionText", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DocumentComment": {
+      "title": "DocumentComment",
+      "description": "Executive reading comments, commands, and officer progress remarks with optional e-signature.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "documentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docNumber": { "type": "string", "maxLength": 64 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 150 },
+        "authorRole": { "type": "string", "maxLength": 64 },
+        "authorPosition": { "type": "string", "maxLength": 150 },
+        "commentType": { "type": "string", "enum": ["comment", "instruction", "progress", "closure"] },
+        "commentText": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "documentId", "docNumber", "authorId", "authorName", "authorRole", "authorPosition", "commentType", "commentText", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DocumentTrackingLog": {
+      "title": "DocumentTrackingLog",
+      "description": "8-step document workflow and audit trail event log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "documentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docNumber": { "type": "string", "maxLength": 64 },
+        "workflowStep": { "type": "number" },
+        "stepLabel": { "type": "string", "maxLength": 120 },
+        "trackingStatus": { "type": "string", "enum": ["รับเรื่องแล้ว", "อยู่ระหว่างดำเนินการ", "รอข้อมูลเพิ่มเติม", "รายงานผลแล้ว", "ปิดงานแล้ว"] },
+        "actionTitle": { "type": "string", "maxLength": 200 },
+        "actionDetail": { "type": "string", "maxLength": 1000 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 150 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "targetDept": { "type": "string", "maxLength": 120 },
+        "targetPerson": { "type": "string", "maxLength": 150 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "documentId", "docNumber", "workflowStep", "stepLabel", "trackingStatus", "actionTitle", "actorId", "actorName", "actorRole", "createdBy", "createdAt", "updatedAt"]
     },
     "OutgoingDocument": {
       "title": "OutgoingDocument",
@@ -79,19 +180,21 @@
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orgId": { "type": "string", "maxLength": 64 },
         "docNumber": { "type": "string", "maxLength": 64 },
-        "issuedDate": { "type": "string", "maxLength": 20 },
+        "docDate": { "type": "string", "maxLength": 20 },
         "fromOrg": { "type": "string", "maxLength": 200 },
         "toOrg": { "type": "string", "maxLength": 200 },
         "subject": { "type": "string", "maxLength": 500 },
-        "issuerName": { "type": "string", "maxLength": 150 },
+        "handlerName": { "type": "string", "maxLength": 150 },
         "attachmentName": { "type": "string", "maxLength": 255 },
-        "attachmentData": { "type": "string", "maxLength": 500000 },
+        "attachmentData": { "type": "string", "maxLength": 800000 },
         "notes": { "type": "string", "maxLength": 1000 },
+        "linkedIncomingId": { "type": "string", "maxLength": 128 },
+        "linkedIncomingDocNo": { "type": "string", "maxLength": 64 },
         "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "orgId", "docNumber", "issuedDate", "fromOrg", "toOrg", "subject", "issuerName", "createdBy", "createdAt", "updatedAt"]
+      "required": ["id", "orgId", "docNumber", "docDate", "fromOrg", "toOrg", "subject", "handlerName", "createdBy", "createdAt", "updatedAt"]
     },
     "LeaveRequest": {
       "title": "LeaveRequest",
@@ -606,7 +709,19 @@
     },
     "/incoming_docs/{docId}": {
       "schema": { "$ref": "#/entities/IncomingDocument" },
-      "description": "Incoming official documents registry."
+      "description": "Incoming official documents registry with workflow routing and OCR."
+    },
+    "/document_assignments/{assignId}": {
+      "schema": { "$ref": "#/entities/DocumentAssignment" },
+      "description": "Department and staff assignments for incoming documents."
+    },
+    "/document_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/DocumentComment" },
+      "description": "Executive comments, commands, and worker notes on incoming documents."
+    },
+    "/document_tracking/{logId}": {
+      "schema": { "$ref": "#/entities/DocumentTrackingLog" },
+      "description": "Audit log and 8-step workflow history for incoming documents."
     },
     "/outgoing_docs/{docId}": {
       "schema": { "$ref": "#/entities/OutgoingDocument" },

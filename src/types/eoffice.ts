@@ -178,18 +178,116 @@ export interface StaffMember {
   updatedAt?: string;
 }
 
+export type IncomingPriority = 'ปกติ' | 'ด่วน' | 'ด่วนมาก' | 'ด่วนที่สุด';
+export type IncomingConfidentiality = 'ปกติ' | 'ลับ' | 'ลับมาก' | 'ลับที่สุด';
+export type IncomingDocumentCategory = 'ภายนอก' | 'ภายใน';
+export type IncomingTrackingStatus =
+  | 'รับเรื่องแล้ว'
+  | 'อยู่ระหว่างดำเนินการ'
+  | 'รอข้อมูลเพิ่มเติม'
+  | 'รายงานผลแล้ว'
+  | 'ปิดงานแล้ว';
+
 export interface RegistryDocument {
   id: string;
   orgId: string;
   docNumber: string;
-  docDate: string; // YYYY-MM-DD
+  docDate: string; // YYYY-MM-DD (วันที่รับ/วันที่ออก)
+  receiveTime?: string; // HH:mm
+  sourceDocNo?: string; // เลขที่หนังสือต้นทาง
+  sourceDocDate?: string; // YYYY-MM-DD วันที่หนังสือต้นทาง
+  documentCategory?: IncomingDocumentCategory; // ภายนอก | ภายใน
+  documentSubType?: string; // หนังสือราชการ, บันทึกข้อความ, ฯลฯ
+  receiveChannel?: string; // กระดาษ / อิเล็กทรอนิกส์
+  priority?: IncomingPriority;
+  confidentiality?: IncomingConfidentiality;
   fromOrg: string;
+  senderName?: string;
   toOrg: string;
   subject: string;
+  detail?: string;
   handlerName: string;
   attachmentName?: string;
   attachmentData?: string;
+  attachmentMime?: string;
+  attachmentSizeKb?: number;
+  maxAttachmentKb?: number;
+  ocrText?: string;
   notes?: string;
+  workflowStep?: number; // 1..8
+  trackingStatus?: IncomingTrackingStatus;
+  assignedDept?: string;
+  assignedToId?: string;
+  assignedToName?: string;
+  dueDate?: string; // YYYY-MM-DD
+  instructionType?: string;
+  instructionText?: string;
+  executiveSignature?: ElectronicSignature;
+  actionResultNote?: string;
+  closedAt?: string;
+  closedBy?: string;
+  linkedOutgoingId?: string;
+  linkedOutgoingDocNo?: string;
+  linkedIncomingId?: string;
+  linkedIncomingDocNo?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DocumentAssignment {
+  id: string;
+  orgId: string;
+  documentId: string;
+  docNumber: string;
+  assignedToId: string;
+  assignedToName: string;
+  assignedDept: string;
+  assignedById: string;
+  assignedByName: string;
+  dueDate: string; // YYYY-MM-DD
+  instructionType: string;
+  instructionText: string;
+  status: IncomingTrackingStatus;
+  progressNote?: string;
+  completedAt?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DocumentComment {
+  id: string;
+  orgId: string;
+  documentId: string;
+  docNumber: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  authorPosition: string;
+  commentType: 'comment' | 'instruction' | 'progress' | 'closure';
+  commentText: string;
+  signature?: ElectronicSignature;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DocumentTrackingLog {
+  id: string;
+  orgId: string;
+  documentId: string;
+  docNumber: string;
+  workflowStep: number;
+  stepLabel: string;
+  trackingStatus: IncomingTrackingStatus;
+  actionTitle: string;
+  actionDetail?: string;
+  actorId: string;
+  actorName: string;
+  actorRole: string;
+  targetDept?: string;
+  targetPerson?: string;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;

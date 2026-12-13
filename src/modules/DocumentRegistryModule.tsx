@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, FileText, Plus, Printer, Search, Trash2, Upload, X } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
 import { ORG_ID } from '../data/seedData';
@@ -6,11 +6,25 @@ import { RegistryDocument } from '../types/eoffice';
 import { escapeHtml, renderOfficialHeaderHtml } from '../utils/exportUtils';
 import { formatThaiDate, getNextThaiRunningNumber } from '../utils/leaveCalculator';
 
-interface DocumentRegistryModuleProps {
-  mode: 'incoming' | 'outgoing';
+export interface OutgoingReplyPrefill {
+  incomingDocId: string;
+  incomingDocNo: string;
+  toOrg: string;
+  subject: string;
+  notes: string;
 }
 
-export const DocumentRegistryModule: React.FC<DocumentRegistryModuleProps> = ({ mode }) => {
+interface DocumentRegistryModuleProps {
+  mode: 'incoming' | 'outgoing';
+  prefillOutgoing?: OutgoingReplyPrefill | null;
+  onConsumePrefillOutgoing?: () => void;
+}
+
+export const DocumentRegistryModule: React.FC<DocumentRegistryModuleProps> = ({
+  mode,
+  prefillOutgoing,
+  onConsumePrefillOutgoing,
+}) => {
   const {
     incomingDocs,
     outgoingDocs,
@@ -41,6 +55,29 @@ export const DocumentRegistryModule: React.FC<DocumentRegistryModuleProps> = ({ 
   const [notes, setNotes] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
   const [attachmentData, setAttachmentData] = useState('');
+  const [linkedIncomingId, setLinkedIncomingId] = useState('');
+  const [linkedIncomingDocNo, setLinkedIncomingDocNo] = useState('');
+
+  useEffect(() => {
+    if (isIncoming || !prefillOutgoing) return;
+    const existingNums = outgoingDocs.map((d) =>
+      d.docNumber.startsWith(prefix) ? d.docNumber.slice(prefix.length) : d.docNumber
+    );
+    const nextRun = getNextThaiRunningNumber(existingNums);
+    setDocNumber(`${prefix}${nextRun}`);
+    setDocDate(new Date().toISOString().slice(0, 10));
+    setFromOrg('มูลนิธิร่วมกุศลสมุทรปราการ');
+    setToOrg(prefillOutgoing.toOrg);
+    setSubject(prefillOutgoing.subject);
+    setHandlerName(currentStaff?.fullName || '');
+    setNotes(prefillOutgoing.notes);
+    setAttachmentName('');
+    setAttachmentData('');
+    setLinkedIncomingId(prefillOutgoing.incomingDocId);
+    setLinkedIncomingDocNo(prefillOutgoing.incomingDocNo);
+    setShowForm(true);
+    onConsumePrefillOutgoing?.();
+  }, [isIncoming, prefillOutgoing, outgoingDocs, prefix, currentStaff, onConsumePrefillOutgoing]);
 
   const openCreateModal = () => {
     const existingNums = docs.map((d) =>
@@ -93,15 +130,32 @@ export const DocumentRegistryModule: React.FC<DocumentRegistryModuleProps> = ({ 
       attachmentName: attachmentName || undefined,
       attachmentData: attachmentData || undefined,
       notes: notes.trim() || undefined,
+      ...(linkedIncomingId ? { linkedIncomingId, linkedIncomingDocNo } : {}),
       createdBy: currentStaff?.id || 'local',
     };
 
     await saveRecord(collectionName, newDoc, true);
+    if (!isIncoming && linkedIncomingId) {
+      const targetIncoming = incomingDocs.find((d) => d.id === linkedIncomingId);
+      if (targetIncoming) {
+        await saveRecord(
+          'incoming_docs',
+          {
+            ...targetIncoming,
+            linkedOutgoingId: newDoc.id,
+            linkedOutgoingDocNo: newDoc.docNumber,
+          },
+          false
+        );
+      }
+    }
     await pushNotification(
       isIncoming ? `ลงทะเบียนหนังสือรับ ${newDoc.docNumber}` : `ออกเลขหนังสือส่ง ${newDoc.docNumber}`,
       `${newDoc.subject} (${isIncoming ? `จาก ${newDoc.fromOrg}` : `ถึง ${newDoc.toOrg}`})`,
       isIncoming ? 'incoming' : 'outgoing'
     );
+    setLinkedIncomingId('');
+    setLinkedIncomingDocNo('');
     setShowForm(false);
   };
 

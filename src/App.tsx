@@ -35,9 +35,10 @@ import { DEFAULT_PIN_SEED_HASH } from './utils/crypto';
 import { StaffMember } from './types/eoffice';
 import { AdminUsersModule } from './modules/AdminUsersModule';
 import { DashboardOverview } from './modules/DashboardOverview';
-import { DocumentRegistryModule } from './modules/DocumentRegistryModule';
+import { DocumentRegistryModule, type OutgoingReplyPrefill } from './modules/DocumentRegistryModule';
 import { FireReliefModule } from './modules/FireReliefModule';
 import { FleetModule } from './modules/FleetModule';
+import { IncomingDocumentsModule } from './modules/IncomingDocumentsModule';
 import { KitchenEquipmentModule } from './modules/KitchenEquipmentModule';
 import { LeaveRequestModule } from './modules/LeaveRequestModule';
 import { LoginScreen } from './modules/LoginScreen';
@@ -48,6 +49,7 @@ import { RepairModule } from './modules/RepairModule';
 import { ReportsModule } from './modules/ReportsModule';
 import { computeMedicalAlerts } from './data/medicalEquipmentData';
 import { computeFleetAlerts } from './data/fleetData';
+import { normalizeIncomingStatus } from './data/incomingDocData';
 import { ModuleKey } from './types/eoffice';
 
 const NAV_ITEMS: { key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
@@ -70,6 +72,7 @@ const AppShell: React.FC = () => {
     currentStaff,
     staff,
     departments,
+    incomingDocs,
     medicalItems,
     kitchenLoans,
     kitchenMaintenance,
@@ -93,6 +96,14 @@ const AppShell: React.FC = () => {
     logout,
   } = useEOffice();
 
+  const [initialIncomingDocId, setInitialIncomingDocId] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('incomingDocId');
+    } catch {
+      return null;
+    }
+  });
+  const [outgoingReplyPrefill, setOutgoingReplyPrefill] = useState<OutgoingReplyPrefill | null>(null);
   const [initialMedAssetId, setInitialMedAssetId] = useState<string | null>(() => {
     try {
       return new URLSearchParams(window.location.search).get('medAssetId');
@@ -110,6 +121,7 @@ const AppShell: React.FC = () => {
   const [activeModule, setActiveModule] = useState<ModuleKey>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('incomingDocId')) return 'incoming';
       if (params.get('medAssetId')) return 'medical';
       if (params.get('kitchenAssetId')) return 'kitchen';
       return 'dashboard';
@@ -158,6 +170,9 @@ const AppShell: React.FC = () => {
 
   const unreadCount = notifications.filter(
     (n) => !n.readBy?.includes(currentStaff.id)
+  ).length;
+  const incomingPendingCount = incomingDocs.filter(
+    (d) => normalizeIncomingStatus(d) !== 'ปิดงานแล้ว'
   ).length;
   const medicalAlertCount = computeMedicalAlerts(medicalItems, 45).length;
   const todayIsoStr = new Date().toISOString().slice(0, 10);
@@ -310,9 +325,30 @@ const AppShell: React.FC = () => {
       case 'dashboard':
         return <DashboardOverview onNavigate={setActiveModule} />;
       case 'incoming':
-        return <DocumentRegistryModule mode="incoming" />;
+        return (
+          <IncomingDocumentsModule
+            initialDocId={initialIncomingDocId}
+            onConsumeInitialDocId={() => setInitialIncomingDocId(null)}
+            onCreateOutgoingReply={(doc) => {
+              setOutgoingReplyPrefill({
+                incomingDocId: doc.id,
+                incomingDocNo: doc.docNumber,
+                toOrg: doc.fromOrg,
+                subject: `ตอบกลับเรื่อง: ${doc.subject} (อ้างถึง ${doc.docNumber})`,
+                notes: `ตอบกลับหนังสือรับเลขที่ ${doc.docNumber}${doc.sourceDocNo ? ` / เลขที่ต้นทาง ${doc.sourceDocNo}` : ''}`,
+              });
+              setActiveModule('outgoing');
+            }}
+          />
+        );
       case 'outgoing':
-        return <DocumentRegistryModule mode="outgoing" />;
+        return (
+          <DocumentRegistryModule
+            mode="outgoing"
+            prefillOutgoing={outgoingReplyPrefill}
+            onConsumePrefillOutgoing={() => setOutgoingReplyPrefill(null)}
+          />
+        );
       case 'leave':
         return <LeaveRequestModule />;
       case 'medical':
@@ -379,6 +415,17 @@ const AppShell: React.FC = () => {
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="truncate flex-1">{item.label}</span>
+                {item.key === 'incoming' && incomingPendingCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded tabular-nums ${
+                      active
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-amber-500/20 text-amber-200'
+                    }`}
+                  >
+                    {incomingPendingCount}
+                  </span>
+                )}
                 {item.key === 'medical' && medicalAlertCount > 0 && (
                   <span
                     className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded tabular-nums ${
