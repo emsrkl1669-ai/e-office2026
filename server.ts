@@ -30,10 +30,18 @@ interface StorePayload extends RbacStoreSlice {
   leaveRequests: unknown[];
   medicalItems: unknown[];
   medicalLoans: unknown[];
+  medicalMaintenanceLogs: unknown[];
   kitchenItems: unknown[];
   kitchenLoans: unknown[];
+  kitchenMaintenance: unknown[];
+  kitchenStockItems: unknown[];
+  kitchenStockTxns: unknown[];
   vehicles: unknown[];
   vehicleInspections: unknown[];
+  vehicleMaintenance: unknown[];
+  fuelLogs: unknown[];
+  vehicleMissions: unknown[];
+  vehicleTires: unknown[];
   repairs: unknown[];
   pavilionRequests: unknown[];
   fireReliefRequests: unknown[];
@@ -47,10 +55,18 @@ const COLLECTION_TO_STATE_KEY: Record<string, keyof StorePayload> = {
   leave_requests: 'leaveRequests',
   medical_items: 'medicalItems',
   medical_loans: 'medicalLoans',
+  medical_maintenance_logs: 'medicalMaintenanceLogs',
   kitchen_items: 'kitchenItems',
   kitchen_loans: 'kitchenLoans',
+  kitchen_maintenance: 'kitchenMaintenance',
+  kitchen_stock: 'kitchenStockItems',
+  kitchen_stock_txns: 'kitchenStockTxns',
   vehicles: 'vehicles',
   vehicle_inspections: 'vehicleInspections',
+  maintenance: 'vehicleMaintenance',
+  fuel_logs: 'fuelLogs',
+  vehicle_missions: 'vehicleMissions',
+  vehicle_tires: 'vehicleTires',
   repairs: 'repairs',
   pavilion_requests: 'pavilionRequests',
   fire_relief_requests: 'fireReliefRequests',
@@ -66,10 +82,18 @@ const ARRAY_KEYS: (keyof StorePayload)[] = [
   'leaveRequests',
   'medicalItems',
   'medicalLoans',
+  'medicalMaintenanceLogs',
   'kitchenItems',
   'kitchenLoans',
+  'kitchenMaintenance',
+  'kitchenStockItems',
+  'kitchenStockTxns',
   'vehicles',
   'vehicleInspections',
+  'vehicleMaintenance',
+  'fuelLogs',
+  'vehicleMissions',
+  'vehicleTires',
   'repairs',
   'pavilionRequests',
   'fireReliefRequests',
@@ -107,10 +131,18 @@ function createEmptyStore(): StorePayload {
     leaveRequests: [],
     medicalItems: [],
     medicalLoans: [],
+    medicalMaintenanceLogs: [],
     kitchenItems: [],
     kitchenLoans: [],
+    kitchenMaintenance: [],
+    kitchenStockItems: [],
+    kitchenStockTxns: [],
     vehicles: [],
     vehicleInspections: [],
+    vehicleMaintenance: [],
+    fuelLogs: [],
+    vehicleMissions: [],
+    vehicleTires: [],
     repairs: [],
     pavilionRequests: [],
     fireReliefRequests: [],

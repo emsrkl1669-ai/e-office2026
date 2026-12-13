@@ -17,6 +17,9 @@ const CATEGORY_LABELS: Record<string, string> = {
   pavilion: 'ศาลาสวดอภิธรรม',
   repair: 'แจ้งซ่อม',
   fire_relief: 'สงเคราะห์เพลิงไหม้ (อค.02)',
+  medical_alert: 'แจ้งเตือนครุภัณฑ์การแพทย์',
+  fleet_alert: 'แจ้งเตือนยานพาหนะ/เอกสารรถ',
+  kitchen_alert: 'แจ้งเตือนอุปกรณ์ครัว/สต็อก',
 };
 
 export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, onClose }) => {

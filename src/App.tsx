@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Ambulance,
   BarChart3,
@@ -38,13 +38,16 @@ import { DashboardOverview } from './modules/DashboardOverview';
 import { DocumentRegistryModule } from './modules/DocumentRegistryModule';
 import { FireReliefModule } from './modules/FireReliefModule';
 import { FleetModule } from './modules/FleetModule';
-import { InventoryModule } from './modules/InventoryModule';
+import { KitchenEquipmentModule } from './modules/KitchenEquipmentModule';
 import { LeaveRequestModule } from './modules/LeaveRequestModule';
 import { LoginScreen } from './modules/LoginScreen';
+import { MedicalEquipmentModule } from './modules/MedicalEquipmentModule';
 import { NotificationDrawer } from './modules/NotificationDrawer';
 import { PavilionModule } from './modules/PavilionModule';
 import { RepairModule } from './modules/RepairModule';
 import { ReportsModule } from './modules/ReportsModule';
+import { computeMedicalAlerts } from './data/medicalEquipmentData';
+import { computeFleetAlerts } from './data/fleetData';
 import { ModuleKey } from './types/eoffice';
 
 const NAV_ITEMS: { key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
@@ -52,7 +55,7 @@ const NAV_ITEMS: { key: ModuleKey; label: string; icon: React.ComponentType<{ cl
   { key: 'incoming', label: 'ทะเบียนหนังสือรับ', icon: FileInput },
   { key: 'outgoing', label: 'ทะเบียนหนังสือส่ง', icon: FileOutput },
   { key: 'leave', label: 'ใบลาและคำร้องออนไลน์', icon: CalendarClock },
-  { key: 'medical', label: 'พัสดุและครุภัณฑ์การแพทย์', icon: Package },
+  { key: 'medical', label: 'ทะเบียนครุภัณฑ์การแพทย์', icon: Package },
   { key: 'kitchen', label: 'อุปกรณ์ครัวและจัดเลี้ยง', icon: UtensilsCrossed },
   { key: 'fleet', label: 'ยานพาหนะและตรวจสภาพ', icon: Ambulance },
   { key: 'repair', label: 'ระบบแจ้งซ่อม', icon: Wrench },
@@ -67,6 +70,14 @@ const AppShell: React.FC = () => {
     currentStaff,
     staff,
     departments,
+    medicalItems,
+    kitchenLoans,
+    kitchenMaintenance,
+    kitchenStockItems,
+    vehicles,
+    vehicleTires,
+    repairs,
+    vehicleMaintenance,
     notifications,
     isCloudSynced,
     isOnline,
@@ -82,7 +93,30 @@ const AppShell: React.FC = () => {
     logout,
   } = useEOffice();
 
-  const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
+  const [initialMedAssetId, setInitialMedAssetId] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('medAssetId');
+    } catch {
+      return null;
+    }
+  });
+  const [initialKitchenAssetId, setInitialKitchenAssetId] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('kitchenAssetId');
+    } catch {
+      return null;
+    }
+  });
+  const [activeModule, setActiveModule] = useState<ModuleKey>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('medAssetId')) return 'medical';
+      if (params.get('kitchenAssetId')) return 'kitchen';
+      return 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -107,6 +141,13 @@ const AppShell: React.FC = () => {
     email: string;
     fullName: string;
   } | null>(null);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   if (!currentStaff) {
     return <LoginScreen />;
@@ -117,6 +158,20 @@ const AppShell: React.FC = () => {
 
   const unreadCount = notifications.filter(
     (n) => !n.readBy?.includes(currentStaff.id)
+  ).length;
+  const medicalAlertCount = computeMedicalAlerts(medicalItems, 45).length;
+  const todayIsoStr = new Date().toISOString().slice(0, 10);
+  const kitchenAlertCount =
+    kitchenLoans.filter((l) => l.status === 'borrowed' && l.dueDate && l.dueDate < todayIsoStr)
+      .length +
+    kitchenMaintenance.filter((m) => m.status !== 'ปิดงาน').length +
+    kitchenStockItems.filter((s) => s.currentStock <= s.minStock).length;
+  const fleetAlertCount = computeFleetAlerts(
+    vehicles,
+    vehicleTires,
+    repairs,
+    vehicleMaintenance,
+    45
   ).length;
 
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || canManageUsers);
@@ -261,9 +316,19 @@ const AppShell: React.FC = () => {
       case 'leave':
         return <LeaveRequestModule />;
       case 'medical':
-        return <InventoryModule mode="medical" />;
+        return (
+          <MedicalEquipmentModule
+            initialAssetId={initialMedAssetId}
+            onConsumeInitialAssetId={() => setInitialMedAssetId(null)}
+          />
+        );
       case 'kitchen':
-        return <InventoryModule mode="kitchen" />;
+        return (
+          <KitchenEquipmentModule
+            initialAssetId={initialKitchenAssetId}
+            onConsumeInitialAssetId={() => setInitialKitchenAssetId(null)}
+          />
+        );
       case 'fleet':
         return <FleetModule />;
       case 'repair':
@@ -313,7 +378,40 @@ const AppShell: React.FC = () => {
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate flex-1">{item.label}</span>
+                {item.key === 'medical' && medicalAlertCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded tabular-nums ${
+                      active
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-amber-500/20 text-amber-200'
+                    }`}
+                  >
+                    {medicalAlertCount}
+                  </span>
+                )}
+                {item.key === 'kitchen' && kitchenAlertCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded tabular-nums ${
+                      active
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-amber-500/20 text-amber-200'
+                    }`}
+                  >
+                    {kitchenAlertCount}
+                  </span>
+                )}
+                {item.key === 'fleet' && fleetAlertCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded tabular-nums ${
+                      active
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-amber-500/20 text-amber-200'
+                    }`}
+                  >
+                    {fleetAlertCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -421,6 +519,22 @@ const AppShell: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+        {gmpQuotaExceeded && (
+          <div className="no-print bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+            <span>
+              Google Maps Platform quota reached. If you are the app owner, visit{' '}
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-semibold text-amber-950 hover:text-amber-800"
+              >
+                maps developer site
+              </a>{' '}
+              for instructions to update your account.
+            </span>
+          </div>
+        )}
         {/* Top Bar (3-zone contract) */}
         <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200 px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">

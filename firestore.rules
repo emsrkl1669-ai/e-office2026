@@ -184,18 +184,100 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMedicalItem(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'category', 'unit', 'totalStock', 'availableStock', 'condition', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'code', 'registryNumber', 'name', 'category', 'subType', 'brand', 'model', 'serialNumber',
+          'imageDataUrl', 'unit', 'totalStock', 'availableStock', 'condition', 'operationalStatus', 'location',
+          'receivedDate', 'acquisitionMethod', 'refDocNumber', 'costPrice', 'vendorOrDonor',
+          'responsibleDept', 'installLocation', 'assignedVehicleId', 'assignedVehicleCallsign', 'custodianName',
+          'pmCycleDays', 'nextPmDate', 'nextCalibrationDate', 'warrantyExpiryDate', 'licenseExpiryDate',
+          'batteryReplacedDate', 'batteryLifespanMonths', 'usefulLifeYears', 'lastCheckedAt', 'lastCheckedBy', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isNonEmptyStr(data.code, 64)
+        && isOptStr(data, 'registryNumber', 64)
+        && isNonEmptyStr(data.name, 200)
+        && isNonEmptyStr(data.category, 100)
+        && isOptStr(data, 'subType', 100)
+        && isOptStr(data, 'brand', 100)
+        && isOptStr(data, 'model', 100)
+        && isOptStr(data, 'serialNumber', 120)
+        && isOptStr(data, 'imageDataUrl', 350000)
+        && isNonEmptyStr(data.unit, 40)
+        && data.totalStock is number && data.totalStock >= 0 && data.totalStock <= 100000
+        && data.availableStock is number && data.availableStock >= 0 && data.availableStock <= data.totalStock
+        && isNonEmptyStr(data.condition, 100)
+        && (!('operationalStatus' in data) || data.operationalStatus in ['ใช้งานปกติ', 'ส่งซ่อม', 'ชำรุด', 'พักใช้งาน', 'จำหน่ายออก'])
+        && isOptStr(data, 'location', 150)
+        && isOptStr(data, 'receivedDate', 20)
+        && (!('acquisitionMethod' in data) || data.acquisitionMethod in ['จัดซื้อ', 'รับบริจาค', 'โอนย้าย'])
+        && isOptStr(data, 'refDocNumber', 100)
+        && (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 100000000))
+        && isOptStr(data, 'vendorOrDonor', 200)
+        && isOptStr(data, 'responsibleDept', 150)
+        && isOptStr(data, 'installLocation', 200)
+        && isOptStr(data, 'assignedVehicleId', 128)
+        && isOptStr(data, 'assignedVehicleCallsign', 100)
+        && isOptStr(data, 'custodianName', 150)
+        && (!('pmCycleDays' in data) || (data.pmCycleDays is number && data.pmCycleDays >= 0 && data.pmCycleDays <= 3650))
+        && isOptStr(data, 'nextPmDate', 20)
+        && isOptStr(data, 'nextCalibrationDate', 20)
+        && isOptStr(data, 'warrantyExpiryDate', 20)
+        && isOptStr(data, 'licenseExpiryDate', 20)
+        && isOptStr(data, 'batteryReplacedDate', 20)
+        && (!('batteryLifespanMonths' in data) || (data.batteryLifespanMonths is number && data.batteryLifespanMonths >= 0 && data.batteryLifespanMonths <= 240))
+        && (!('usefulLifeYears' in data) || (data.usefulLifeYears is number && data.usefulLifeYears >= 0 && data.usefulLifeYears <= 100))
+        && isOptStr(data, 'lastCheckedAt', 40)
+        && isOptStr(data, 'lastCheckedBy', 150)
+        && isOptStr(data, 'notes', 1000)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicalMaintenanceLog(data) {
+      return data.keys().hasAll(['id', 'orgId', 'assetId', 'assetCode', 'assetName', 'checkTier', 'logType', 'performedDate', 'inspectorName', 'checkItems', 'overallResult', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'assetId', 'assetCode', 'assetName', 'checkTier', 'logType', 'performedDate', 'inspectorName', 'vendorOrTechnician', 'checkItems', 'overallResult', 'cost', 'partsReplaced', 'nextDueDate', 'notes', 'inspectorSignature', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.assetId)
+        && isNonEmptyStr(data.assetCode, 64)
+        && isNonEmptyStr(data.assetName, 200)
+        && data.checkTier in ['daily', 'monthly', 'annual']
+        && data.logType in ['ตรวจความพร้อม', 'PM', 'Calibration', 'เปลี่ยนอะไหล่/แบตเตอรี่', 'ซ่อมบำรุง']
+        && isNonEmptyStr(data.performedDate, 20)
+        && isNonEmptyStr(data.inspectorName, 150)
+        && isOptStr(data, 'vendorOrTechnician', 200)
+        && data.checkItems is list && data.checkItems.size() > 0 && data.checkItems.size() <= 30 && data.checkItems[0] is map
+        && data.overallResult in ['pass', 'warning', 'fail']
+        && (!('cost' in data) || (data.cost is number && data.cost >= 0 && data.cost <= 10000000))
+        && isOptStr(data, 'partsReplaced', 500)
+        && isOptStr(data, 'nextDueDate', 20)
+        && isOptStr(data, 'notes', 1000)
+        && (!('inspectorSignature' in data) || data.inspectorSignature is map)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidEquipmentLoan(data) {
       return data.keys().hasAll(['id', 'orgId', 'docNumber', 'borrowerName', 'purpose', 'borrowDate', 'dueDate', 'items', 'status', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'borrowerName', 'borrowerPhone', 'purpose', 'borrowDate', 'dueDate', 'returnDate', 'items', 'status', 'borrowerSignature', 'staffSignature', 'approverSignature', 'returnNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'docNumber', 'borrowerName', 'borrowerDepartment', 'borrowerPhone', 'purpose', 'borrowDate', 'dueDate', 'returnDate', 'returnedCondition', 'returnedByName', 'items', 'status', 'borrowerSignature', 'staffSignature', 'approverSignature', 'returnNotes', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
         && isNonEmptyStr(data.docNumber, 64)
         && isNonEmptyStr(data.borrowerName, 150)
+        && isOptStr(data, 'borrowerDepartment', 120)
         && isOptStr(data, 'borrowerPhone', 40)
         && isNonEmptyStr(data.purpose, 500)
         && isNonEmptyStr(data.borrowDate, 20)
         && isNonEmptyStr(data.dueDate, 20)
         && isOptStr(data, 'returnDate', 20)
+        && (!('returnedCondition' in data) || data.returnedCondition in ['ปกติ', 'ชำรุด', 'สูญหาย'])
+        && isOptStr(data, 'returnedByName', 150)
         && data.items is list && data.items.size() > 0 && data.items.size() <= 30 && data.items[0] is map
         && data.status in ['borrowed', 'returned']
         && (!('borrowerSignature' in data) || data.borrowerSignature is map)
@@ -207,18 +289,225 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidVehicle(data) {
-      return data.keys().hasAll(['id', 'orgId', 'callsign', 'plateNumber', 'vehicleType', 'station', 'driverName', 'status', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'callsign', 'plateNumber', 'vehicleType', 'station', 'driverName', 'crewNames', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+    function isValidKitchenItem(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'category', 'unit', 'totalStock', 'availableStock', 'condition', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'code', 'registryNumber', 'name', 'category', 'subType', 'brand', 'model', 'serialNumber',
+          'imageDataUrl', 'unit', 'totalStock', 'availableStock', 'condition', 'operationalStatus', 'location',
+          'receivedDate', 'acquisitionMethod', 'refDocNumber', 'costPrice', 'vendorOrDonor',
+          'responsibleDept', 'custodianName', 'usefulLifeYears', 'lastCheckedAt', 'lastCheckedBy', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
+        && isNonEmptyStr(data.code, 64)
+        && isOptStr(data, 'registryNumber', 64)
+        && isNonEmptyStr(data.name, 200)
+        && isNonEmptyStr(data.category, 100)
+        && isOptStr(data, 'subType', 100)
+        && isOptStr(data, 'brand', 100)
+        && isOptStr(data, 'model', 100)
+        && isOptStr(data, 'serialNumber', 120)
+        && isOptStr(data, 'imageDataUrl', 350000)
+        && isNonEmptyStr(data.unit, 40)
+        && data.totalStock is number && data.totalStock >= 0 && data.totalStock <= 100000
+        && data.availableStock is number && data.availableStock >= 0 && data.availableStock <= data.totalStock
+        && isNonEmptyStr(data.condition, 100)
+        && (!('operationalStatus' in data) || data.operationalStatus in ['พร้อมใช้งาน', 'ถูกยืม', 'อยู่ระหว่างซ่อม', 'ชำรุด', 'รอจำหน่าย', 'สูญหาย'])
+        && isOptStr(data, 'location', 150)
+        && isOptStr(data, 'receivedDate', 20)
+        && (!('acquisitionMethod' in data) || data.acquisitionMethod in ['จัดซื้อ', 'รับบริจาค', 'โอนย้าย'])
+        && isOptStr(data, 'refDocNumber', 100)
+        && (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 100000000))
+        && isOptStr(data, 'vendorOrDonor', 200)
+        && isOptStr(data, 'responsibleDept', 150)
+        && isOptStr(data, 'custodianName', 150)
+        && (!('usefulLifeYears' in data) || (data.usefulLifeYears is number && data.usefulLifeYears >= 0 && data.usefulLifeYears <= 100))
+        && isOptStr(data, 'lastCheckedAt', 40)
+        && isOptStr(data, 'lastCheckedBy', 150)
+        && isOptStr(data, 'notes', 1000)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKitchenLoan(data) {
+      return data.keys().hasAll(['id', 'orgId', 'docNumber', 'borrowerName', 'purpose', 'borrowDate', 'dueDate', 'items', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'docNumber', 'borrowerName', 'borrowerPosition', 'borrowerDepartment', 'borrowerPhone',
+          'purpose', 'borrowDate', 'dueDate', 'issueDate', 'issuedByName', 'returnDate', 'returnedCondition', 'returnedByName',
+          'items', 'status', 'borrowerSignature', 'supervisorSignature', 'staffSignature', 'approverSignature', 'issuedBySignature',
+          'supervisorNote', 'rejectionReason',
+          'preBorrowChecked', 'preBorrowCheckItems', 'preBorrowPhotoUrl', 'preBorrowNotes',
+          'postReturnChecked', 'postReturnCheckItems', 'returnPhotoUrl', 'damageDescription', 'estimatedDamageCost', 'returnNotes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isNonEmptyStr(data.docNumber, 64)
+        && isNonEmptyStr(data.borrowerName, 150)
+        && isOptStr(data, 'borrowerPosition', 150)
+        && isOptStr(data, 'borrowerDepartment', 120)
+        && isOptStr(data, 'borrowerPhone', 40)
+        && isNonEmptyStr(data.purpose, 500)
+        && isNonEmptyStr(data.borrowDate, 20)
+        && isNonEmptyStr(data.dueDate, 20)
+        && isOptStr(data, 'issueDate', 20)
+        && isOptStr(data, 'issuedByName', 150)
+        && isOptStr(data, 'returnDate', 20)
+        && (!('returnedCondition' in data) || data.returnedCondition in ['ปกติ', 'ชำรุด', 'สูญหาย'])
+        && isOptStr(data, 'returnedByName', 150)
+        && data.items is list && data.items.size() > 0 && data.items.size() <= 30 && data.items[0] is map
+        && data.status in ['pending_supervisor', 'pending_manager', 'approved', 'borrowed', 'returned', 'rejected']
+        && (!('borrowerSignature' in data) || data.borrowerSignature is map)
+        && (!('supervisorSignature' in data) || data.supervisorSignature is map)
+        && (!('staffSignature' in data) || data.staffSignature is map)
+        && (!('approverSignature' in data) || data.approverSignature is map)
+        && (!('issuedBySignature' in data) || data.issuedBySignature is map)
+        && isOptStr(data, 'supervisorNote', 500)
+        && isOptStr(data, 'rejectionReason', 500)
+        && (!('preBorrowChecked' in data) || data.preBorrowChecked is bool)
+        && (!('preBorrowCheckItems' in data) || (data.preBorrowCheckItems is list && data.preBorrowCheckItems.size() <= 20))
+        && isOptStr(data, 'preBorrowPhotoUrl', 350000)
+        && isOptStr(data, 'preBorrowNotes', 500)
+        && (!('postReturnChecked' in data) || data.postReturnChecked is bool)
+        && (!('postReturnCheckItems' in data) || (data.postReturnCheckItems is list && data.postReturnCheckItems.size() <= 20))
+        && isOptStr(data, 'returnPhotoUrl', 350000)
+        && isOptStr(data, 'damageDescription', 500)
+        && (!('estimatedDamageCost' in data) || (data.estimatedDamageCost is number && data.estimatedDamageCost >= 0 && data.estimatedDamageCost <= 100000000))
+        && isOptStr(data, 'returnNotes', 500)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKitchenMaintenance(data) {
+      return data.keys().hasAll(['id', 'orgId', 'docNumber', 'assetName', 'reportDate', 'reporterName', 'issueDescription', 'urgency', 'repairCost', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'docNumber', 'assetId', 'assetCode', 'assetName', 'category',
+          'reportDate', 'reporterName', 'reporterPhone', 'issueDescription', 'photoUrl',
+          'urgency', 'repairCost', 'vendorOrTechnician', 'status', 'completedDate',
+          'resolutionNotes', 'sourceLoanId', 'approverSignature', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isNonEmptyStr(data.docNumber, 64)
+        && isOptStr(data, 'assetId', 128)
+        && isOptStr(data, 'assetCode', 64)
+        && isNonEmptyStr(data.assetName, 200)
+        && isOptStr(data, 'category', 100)
+        && isNonEmptyStr(data.reportDate, 20)
+        && isNonEmptyStr(data.reporterName, 150)
+        && isOptStr(data, 'reporterPhone', 40)
+        && isNonEmptyStr(data.issueDescription, 1000)
+        && isOptStr(data, 'photoUrl', 350000)
+        && data.urgency in ['ปกติ', 'เร่งด่วน', 'ฉุกเฉิน']
+        && data.repairCost is number && data.repairCost >= 0 && data.repairCost <= 100000000
+        && isOptStr(data, 'vendorOrTechnician', 200)
+        && data.status in ['รอรับเรื่อง', 'ดำเนินการ', 'ส่งซ่อม', 'ซ่อมเสร็จ', 'ปิดงาน']
+        && isOptStr(data, 'completedDate', 20)
+        && isOptStr(data, 'resolutionNotes', 1000)
+        && isOptStr(data, 'sourceLoanId', 128)
+        && (!('approverSignature' in data) || data.approverSignature is map)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKitchenStockItem(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'stockGroup', 'subType', 'unit', 'currentStock', 'minStock', 'totalReceived', 'totalIssued', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'code', 'name', 'stockGroup', 'subType', 'unit',
+          'currentStock', 'minStock', 'totalReceived', 'totalIssued',
+          'unitCost', 'storageLocation', 'lastTxnDate', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isNonEmptyStr(data.code, 64)
+        && isNonEmptyStr(data.name, 200)
+        && data.stockGroup in ['ภาชนะ', 'วัสดุสิ้นเปลือง']
+        && isNonEmptyStr(data.subType, 100)
+        && isNonEmptyStr(data.unit, 40)
+        && data.currentStock is number && data.currentStock >= 0 && data.currentStock <= 10000000
+        && data.minStock is number && data.minStock >= 0 && data.minStock <= 10000000
+        && data.totalReceived is number && data.totalReceived >= 0 && data.totalReceived <= 10000000
+        && data.totalIssued is number && data.totalIssued >= 0 && data.totalIssued <= 10000000
+        && (!('unitCost' in data) || (data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 1000000))
+        && isOptStr(data, 'storageLocation', 150)
+        && isOptStr(data, 'lastTxnDate', 20)
+        && isOptStr(data, 'notes', 500)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKitchenStockTxn(data) {
+      return data.keys().hasAll(['id', 'orgId', 'stockId', 'stockCode', 'stockName', 'stockGroup', 'unit', 'txnType', 'quantity', 'balanceAfter', 'txnDate', 'actorName', 'purposeOrSource', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'stockId', 'stockCode', 'stockName', 'stockGroup', 'unit',
+          'txnType', 'quantity', 'balanceAfter', 'txnDate', 'actorName',
+          'department', 'purposeOrSource', 'refDocNo', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.stockId)
+        && isNonEmptyStr(data.stockCode, 64)
+        && isNonEmptyStr(data.stockName, 200)
+        && data.stockGroup in ['ภาชนะ', 'วัสดุสิ้นเปลือง']
+        && isNonEmptyStr(data.unit, 40)
+        && data.txnType in ['in', 'out']
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 10000000
+        && isNonEmptyStr(data.txnDate, 20)
+        && isNonEmptyStr(data.actorName, 150)
+        && isOptStr(data, 'department', 150)
+        && isNonEmptyStr(data.purposeOrSource, 300)
+        && isOptStr(data, 'refDocNo', 64)
+        && isOptStr(data, 'notes', 500)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['id', 'orgId', 'callsign', 'plateNumber', 'vehicleType', 'station', 'driverName', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'vehicleNo', 'callsign', 'plateNumber', 'vehicleType',
+          'brand', 'model', 'year', 'vin', 'engineNumber', 'color', 'mileage', 'imageUrl',
+          'station', 'parkingSpot', 'driverName', 'crewNames', 'status',
+          'gpsLat', 'gpsLng', 'gpsSpeedKmh', 'gpsUpdatedAt',
+          'pmIntervalKm', 'nextPmMileage', 'nextPmDate', 'documents',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isOptStr(data, 'vehicleNo', 64)
         && isNonEmptyStr(data.callsign, 64)
         && isNonEmptyStr(data.plateNumber, 40)
-        && isNonEmptyStr(data.vehicleType, 64)
+        && isNonEmptyStr(data.vehicleType, 80)
+        && isOptStr(data, 'brand', 80)
+        && isOptStr(data, 'model', 80)
+        && (!('year' in data) || (data.year is number && data.year >= 1950 && data.year <= 2650))
+        && isOptStr(data, 'vin', 64)
+        && isOptStr(data, 'engineNumber', 64)
+        && isOptStr(data, 'color', 40)
+        && (!('mileage' in data) || (data.mileage is number && data.mileage >= 0 && data.mileage <= 10000000))
+        && isOptStr(data, 'imageUrl', 350000)
         && isNonEmptyStr(data.station, 150)
+        && isOptStr(data, 'parkingSpot', 150)
         && isNonEmptyStr(data.driverName, 150)
         && isOptStr(data, 'crewNames', 300)
         && data.status in ['ready', 'on_mission', 'maintenance']
+        && (!('gpsLat' in data) || (data.gpsLat is number && data.gpsLat >= -90 && data.gpsLat <= 90))
+        && (!('gpsLng' in data) || (data.gpsLng is number && data.gpsLng >= -180 && data.gpsLng <= 180))
+        && (!('gpsSpeedKmh' in data) || (data.gpsSpeedKmh is number && data.gpsSpeedKmh >= 0 && data.gpsSpeedKmh <= 300))
+        && isOptStr(data, 'gpsUpdatedAt', 40)
+        && (!('pmIntervalKm' in data) || (data.pmIntervalKm is number && data.pmIntervalKm >= 0 && data.pmIntervalKm <= 500000))
+        && (!('nextPmMileage' in data) || (data.nextPmMileage is number && data.nextPmMileage >= 0 && data.nextPmMileage <= 10000000))
+        && isOptStr(data, 'nextPmDate', 20)
+        && (!('documents' in data) || data.documents is map)
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -226,21 +515,133 @@ service cloud.firestore {
 
     function isValidVehicleInspection(data) {
       return data.keys().hasAll(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'inspectionDate', 'inspectorName', 'checklist', 'overallStatus', 'createdBy', 'createdAt'])
-        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'inspectionDate', 'inspectorName', 'checklist', 'overallStatus', 'notes', 'inspectorSignature', 'approverSignature', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'inspectionDate', 'shiftLabel', 'mileageAtInspection', 'inspectorName', 'checklist', 'overallStatus', 'notes', 'inspectorSignature', 'approverSignature', 'createdBy', 'createdAt'])
         && isValidId(data.id)
         && data.orgId == 'ruamkuson_samutprakan'
         && isValidId(data.vehicleId)
         && isNonEmptyStr(data.callsign, 64)
         && isNonEmptyStr(data.plateNumber, 40)
         && isNonEmptyStr(data.inspectionDate, 20)
+        && isOptStr(data, 'shiftLabel', 60)
+        && (!('mileageAtInspection' in data) || (data.mileageAtInspection is number && data.mileageAtInspection >= 0 && data.mileageAtInspection <= 10000000))
         && isNonEmptyStr(data.inspectorName, 150)
-        && data.checklist is list && data.checklist.size() == 12 && data.checklist[0] is map
+        && data.checklist is list && data.checklist.size() >= 1 && data.checklist.size() <= 30 && data.checklist[0] is map
         && data.overallStatus in ['pass', 'needs_repair']
         && isOptStr(data, 'notes', 1000)
         && (!('inspectorSignature' in data) || data.inspectorSignature is map)
         && (!('approverSignature' in data) || data.approverSignature is map)
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp;
+    }
+
+    function isValidVehicleMaintenance(data) {
+      return data.keys().hasAll(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'maintenanceType', 'repairDate', 'vendor', 'description', 'cost', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'maintenanceType', 'scheduleCycle', 'repairDate', 'vendor', 'description', 'cost', 'mileageAtService', 'nextDueDate', 'nextDueMileage', 'status', 'receiptRef', 'receiptImageUrl', 'notes', 'approverSignature', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.vehicleId)
+        && isNonEmptyStr(data.callsign, 64)
+        && isNonEmptyStr(data.plateNumber, 40)
+        && data.maintenanceType in ['mileage_pm', 'time_pm', 'corrective', 'inspection_fix']
+        && isOptStr(data, 'scheduleCycle', 100)
+        && isNonEmptyStr(data.repairDate, 20)
+        && isNonEmptyStr(data.vendor, 200)
+        && isNonEmptyStr(data.description, 1000)
+        && data.cost is number && data.cost >= 0 && data.cost <= 100000000
+        && (!('mileageAtService' in data) || (data.mileageAtService is number && data.mileageAtService >= 0 && data.mileageAtService <= 10000000))
+        && isOptStr(data, 'nextDueDate', 20)
+        && (!('nextDueMileage' in data) || (data.nextDueMileage is number && data.nextDueMileage >= 0 && data.nextDueMileage <= 10000000))
+        && data.status in ['scheduled', 'in_progress', 'completed']
+        && isOptStr(data, 'receiptRef', 120)
+        && isOptStr(data, 'receiptImageUrl', 350000)
+        && isOptStr(data, 'notes', 1000)
+        && (!('approverSignature' in data) || data.approverSignature is map)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleMission(data) {
+      return data.keys().hasAll(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'missionDate', 'startTime', 'startMileage', 'driverName', 'missionType', 'missionDetail', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'missionDate', 'startTime', 'endTime', 'startMileage', 'endMileage', 'totalDistance', 'driverName', 'crewNames', 'missionType', 'missionDetail', 'originLocation', 'destinationLocation', 'startLat', 'startLng', 'endLat', 'endLng', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.vehicleId)
+        && isNonEmptyStr(data.callsign, 64)
+        && isNonEmptyStr(data.plateNumber, 40)
+        && isNonEmptyStr(data.missionDate, 20)
+        && isNonEmptyStr(data.startTime, 20)
+        && isOptStr(data, 'endTime', 20)
+        && data.startMileage is number && data.startMileage >= 0 && data.startMileage <= 10000000
+        && (!('endMileage' in data) || (data.endMileage is number && data.endMileage >= 0 && data.endMileage <= 10000000))
+        && (!('totalDistance' in data) || (data.totalDistance is number && data.totalDistance >= 0 && data.totalDistance <= 1000000))
+        && isNonEmptyStr(data.driverName, 150)
+        && isOptStr(data, 'crewNames', 300)
+        && data.missionType in ['รับผู้ป่วยฉุกเฉิน', 'ส่งต่อผู้ป่วย', 'กู้ภัย', 'สาธารณกุศล', 'สนับสนุนกิจกรรม', 'ฝึกอบรม']
+        && isNonEmptyStr(data.missionDetail, 500)
+        && isOptStr(data, 'originLocation', 200)
+        && isOptStr(data, 'destinationLocation', 200)
+        && (!('startLat' in data) || (data.startLat is number && data.startLat >= -90 && data.startLat <= 90))
+        && (!('startLng' in data) || (data.startLng is number && data.startLng >= -180 && data.startLng <= 180))
+        && (!('endLat' in data) || (data.endLat is number && data.endLat >= -90 && data.endLat <= 90))
+        && (!('endLng' in data) || (data.endLng is number && data.endLng >= -180 && data.endLng <= 180))
+        && data.status in ['active', 'completed', 'cancelled']
+        && isOptStr(data, 'notes', 1000)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFuelLog(data) {
+      return data.keys().hasAll(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'fuelDate', 'stationName', 'fuelType', 'liters', 'pricePerLiter', 'amount', 'mileage', 'driverName', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'fuelDate', 'stationName', 'fuelType', 'liters', 'pricePerLiter', 'amount', 'mileage', 'previousMileage', 'distanceKm', 'kmPerLiter', 'driverName', 'receiptRef', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.vehicleId)
+        && isNonEmptyStr(data.callsign, 64)
+        && isNonEmptyStr(data.plateNumber, 40)
+        && isNonEmptyStr(data.fuelDate, 20)
+        && isNonEmptyStr(data.stationName, 200)
+        && data.fuelType in ['ดีเซล', 'แก๊สโซฮอล์ 95', 'แก๊สโซฮอล์ 91', 'E20', 'NGV/EV']
+        && data.liters is number && data.liters > 0 && data.liters <= 5000
+        && data.pricePerLiter is number && data.pricePerLiter >= 0 && data.pricePerLiter <= 5000
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000
+        && data.mileage is number && data.mileage >= 0 && data.mileage <= 10000000
+        && (!('previousMileage' in data) || (data.previousMileage is number && data.previousMileage >= 0 && data.previousMileage <= 10000000))
+        && (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 100000))
+        && (!('kmPerLiter' in data) || (data.kmPerLiter is number && data.kmPerLiter >= 0 && data.kmPerLiter <= 500))
+        && isNonEmptyStr(data.driverName, 150)
+        && isOptStr(data, 'receiptRef', 120)
+        && isOptStr(data, 'notes', 500)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleTire(data) {
+      return data.keys().hasAll(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'position', 'brand', 'model', 'size', 'installedDate', 'installedMileage', 'replaceIntervalKm', 'maxAgeYears', 'treadDepthMm', 'minTreadDepthMm', 'cost', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'vehicleId', 'callsign', 'plateNumber', 'position', 'brand', 'model', 'size', 'installedDate', 'installedMileage', 'replaceIntervalKm', 'maxAgeYears', 'treadDepthMm', 'minTreadDepthMm', 'cost', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.orgId == 'ruamkuson_samutprakan'
+        && isValidId(data.vehicleId)
+        && isNonEmptyStr(data.callsign, 64)
+        && isNonEmptyStr(data.plateNumber, 40)
+        && isNonEmptyStr(data.position, 60)
+        && isNonEmptyStr(data.brand, 80)
+        && isNonEmptyStr(data.model, 80)
+        && isNonEmptyStr(data.size, 60)
+        && isNonEmptyStr(data.installedDate, 20)
+        && data.installedMileage is number && data.installedMileage >= 0 && data.installedMileage <= 10000000
+        && data.replaceIntervalKm is number && data.replaceIntervalKm > 0 && data.replaceIntervalKm <= 500000
+        && data.maxAgeYears is number && data.maxAgeYears > 0 && data.maxAgeYears <= 20
+        && data.treadDepthMm is number && data.treadDepthMm >= 0 && data.treadDepthMm <= 50
+        && data.minTreadDepthMm is number && data.minTreadDepthMm >= 0 && data.minTreadDepthMm <= 20
+        && data.cost is number && data.cost >= 0 && data.cost <= 10000000
+        && data.status in ['active', 'warning', 'replaced']
+        && isOptStr(data, 'notes', 500)
+        && isNonEmptyStr(data.createdBy, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidRepairRequest(data) {
@@ -255,7 +656,7 @@ service cloud.firestore {
         && isOptStr(data, 'locationOrPlate', 150)
         && isNonEmptyStr(data.issueDescription, 1000)
         && data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 10000000
-        && data.status in ['pending', 'in_progress', 'completed', 'cancelled']
+        && data.status in ['pending', 'in_progress', 'external_repair', 'completed', 'cancelled']
         && isNonEmptyStr(data.reporterName, 150)
         && isOptStr(data, 'repairNotes', 1000)
         && (!('approverSignature' in data) || data.approverSignature is map)
@@ -349,7 +750,7 @@ service cloud.firestore {
         && data.orgId == 'ruamkuson_samutprakan'
         && isNonEmptyStr(data.title, 200)
         && isNonEmptyStr(data.message, 500)
-        && data.category in ['incoming', 'outgoing', 'leave', 'approval', 'loan', 'pavilion', 'repair', 'fire_relief']
+        && data.category in ['incoming', 'outgoing', 'leave', 'approval', 'loan', 'pavilion', 'repair', 'fire_relief', 'medical_alert', 'fleet_alert', 'kitchen_alert']
         && (!('readBy' in data) || (data.readBy is list && data.readBy.size() <= 100))
         && isNonEmptyStr(data.createdBy, 128)
         && data.createdAt is timestamp;
@@ -436,13 +837,14 @@ service cloud.firestore {
     match /medical_items/{itemId} {
       allow get: if isVerifiedUser() && isOrgDoc(existing());
       allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
-      allow create: if isVerifiedUser() && isValidId(itemId) && isValidInventoryItem(incoming()) && incoming().id == itemId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() && isValidId(itemId) && isValidInventoryItem(incoming()) && isImmutableOrgMeta() && (
+      allow create: if isVerifiedUser() && isValidId(itemId) && isValidMedicalItem(incoming()) && incoming().id == itemId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(itemId) && isValidMedicalItem(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (incoming().diff(existing()).affectedKeys().hasOnly(['availableStock', 'updatedAt'])) ||
-        (isRegistrar() && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'category', 'unit', 'totalStock', 'availableStock', 'condition', 'location', 'updatedAt']))
+        isRegistrar() ||
+        isSupervisor() ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['availableStock', 'operationalStatus', 'condition', 'lastCheckedAt', 'lastCheckedBy', 'nextPmDate', 'nextCalibrationDate', 'batteryReplacedDate', 'updatedAt'])
       );
-      allow delete: if isRegistrar() && isValidId(itemId);
+      allow delete: if (isAdmin() || isRegistrar()) && isValidId(itemId);
     }
 
     match /medical_loans/{loanId} {
@@ -451,44 +853,103 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && incoming().id == loanId && incoming().createdBy == request.auth.uid && incoming().status == 'borrowed' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnNotes', 'staffSignature', 'updatedAt'])) ||
+        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnedCondition', 'returnedByName', 'returnNotes', 'staffSignature', 'updatedAt'])) ||
         (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt']))
       );
       allow delete: if isAdmin() && isValidId(loanId);
+    }
+
+    match /medical_maintenance_logs/{logId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidMedicalMaintenanceLog(incoming()) && incoming().id == logId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(logId) && isValidMedicalMaintenanceLog(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        isRegistrar() ||
+        existing().createdBy == request.auth.uid
+      );
+      allow delete: if (isAdmin() || isRegistrar()) && isValidId(logId);
     }
 
     match /kitchen_items/{itemId} {
       allow get: if isVerifiedUser() && isOrgDoc(existing());
       allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
-      allow create: if isVerifiedUser() && isValidId(itemId) && isValidInventoryItem(incoming()) && incoming().id == itemId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() && isValidId(itemId) && isValidInventoryItem(incoming()) && isImmutableOrgMeta() && (
+      allow create: if isVerifiedUser() && isValidId(itemId) && isValidKitchenItem(incoming()) && incoming().id == itemId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(itemId) && isValidKitchenItem(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (incoming().diff(existing()).affectedKeys().hasOnly(['availableStock', 'updatedAt'])) ||
-        (isRegistrar() && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'category', 'unit', 'totalStock', 'availableStock', 'condition', 'location', 'updatedAt']))
+        isSupervisor() ||
+        isRegistrar() ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['availableStock', 'operationalStatus', 'condition', 'updatedAt'])
       );
-      allow delete: if isRegistrar() && isValidId(itemId);
+      allow delete: if (isAdmin() || isRegistrar()) && isValidId(itemId);
     }
 
     match /kitchen_loans/{loanId} {
       allow get: if isVerifiedUser() && isOrgDoc(existing());
       allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
-      allow create: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && incoming().id == loanId && incoming().createdBy == request.auth.uid && incoming().status == 'borrowed' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() && isValidId(loanId) && isValidEquipmentLoan(incoming()) && isImmutableOrgMeta() && (
+      allow create: if isVerifiedUser() && isValidId(loanId) && isValidKitchenLoan(incoming()) && incoming().id == loanId && incoming().createdBy == request.auth.uid && (
+        incoming().status == 'pending_supervisor' ||
+        ((isAdmin() || isSupervisor() || isRegistrar()) && incoming().status == 'borrowed')
+      ) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(loanId) && isValidKitchenLoan(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (existing().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnNotes', 'staffSignature', 'updatedAt'])) ||
-        (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt']))
+        (!(existing().status in ['returned', 'rejected']) && (
+          (existing().status == 'pending_supervisor' && isSupervisor() && incoming().status in ['pending_manager', 'rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'supervisorSignature', 'supervisorNote', 'rejectionReason', 'updatedAt'])) ||
+          (existing().status == 'pending_manager' && (isManager() || isRegistrar()) && incoming().status in ['approved', 'rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approverSignature', 'rejectionReason', 'updatedAt'])) ||
+          (existing().status == 'approved' && (isSupervisor() || isRegistrar() || existing().createdBy == request.auth.uid) && incoming().status == 'borrowed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'issueDate', 'issuedByName', 'issuedBySignature', 'borrowerSignature', 'preBorrowChecked', 'preBorrowCheckItems', 'preBorrowPhotoUrl', 'preBorrowNotes', 'updatedAt'])) ||
+          (existing().status == 'borrowed' && incoming().status == 'returned' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'returnedCondition', 'returnedByName', 'postReturnChecked', 'postReturnCheckItems', 'returnPhotoUrl', 'damageDescription', 'estimatedDamageCost', 'returnNotes', 'staffSignature', 'updatedAt'])) ||
+          (isManager() && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt']))
+        ))
       );
       allow delete: if isAdmin() && isValidId(loanId);
+    }
+
+    match /kitchen_maintenance/{maintId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(maintId) && isValidKitchenMaintenance(incoming()) && incoming().id == maintId && incoming().createdBy == request.auth.uid && incoming().status == 'รอรับเรื่อง' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(maintId) && isValidKitchenMaintenance(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        (existing().status != 'ปิดงาน' && (
+          isSupervisor() ||
+          isRegistrar() ||
+          (existing().createdBy == request.auth.uid && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['issueDescription', 'urgency', 'photoUrl', 'reporterPhone', 'updatedAt']))
+        ))
+      );
+      allow delete: if (isAdmin() || isRegistrar()) && isValidId(maintId);
+    }
+
+    match /kitchen_stock/{stockId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(stockId) && isValidKitchenStockItem(incoming()) && incoming().id == stockId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(stockId) && isValidKitchenStockItem(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        isRegistrar() ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'totalReceived', 'totalIssued', 'lastTxnDate', 'updatedAt'])
+      );
+      allow delete: if (isAdmin() || isRegistrar()) && isValidId(stockId);
+    }
+
+    match /kitchen_stock_txns/{txnId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(txnId) && isValidKitchenStockTxn(incoming()) && incoming().id == txnId && incoming().createdBy == request.auth.uid && exists(/databases/$(database)/documents/kitchen_stock/$(incoming().stockId)) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(txnId) && isValidKitchenStockTxn(incoming()) && isImmutableOrgMeta();
+      allow delete: if isAdmin() && isValidId(txnId);
     }
 
     match /vehicles/{vehicleId} {
       allow get: if isVerifiedUser() && isOrgDoc(existing());
       allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
-      allow create: if isSupervisor() && isValidId(vehicleId) && isValidVehicle(incoming()) && incoming().id == vehicleId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow create: if (isSupervisor() || isRegistrar()) && isValidId(vehicleId) && isValidVehicle(incoming()) && incoming().id == vehicleId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() && isValidId(vehicleId) && isValidVehicle(incoming()) && isImmutableOrgMeta() && (
         isAdmin() ||
-        (isSupervisor() && incoming().diff(existing()).affectedKeys().hasOnly(['callsign', 'plateNumber', 'vehicleType', 'station', 'driverName', 'crewNames', 'status', 'updatedAt'])) ||
-        (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        isSupervisor() ||
+        isRegistrar() ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'mileage', 'gpsLat', 'gpsLng', 'gpsSpeedKmh', 'gpsUpdatedAt', 'updatedAt'])
       );
       allow delete: if isAdmin() && isValidId(vehicleId);
     }
@@ -502,6 +963,56 @@ service cloud.firestore {
         (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature']))
       );
       allow delete: if isAdmin() && isValidId(inspId);
+    }
+
+    match /maintenance/{maintId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(maintId) && isValidVehicleMaintenance(incoming()) && incoming().id == maintId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(maintId) && isValidVehicleMaintenance(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['approverSignature', 'updatedAt'])) ||
+        (existing().createdBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cost', 'description', 'vendor', 'receiptRef', 'receiptImageUrl', 'notes', 'updatedAt']))
+      );
+      allow delete: if (isAdmin() || isSupervisor()) && isValidId(maintId);
+    }
+
+    match /vehicle_missions/{missionId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(missionId) && isValidVehicleMission(incoming()) && incoming().id == missionId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(missionId) && isValidVehicleMission(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        existing().createdBy == request.auth.uid ||
+        (existing().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['endTime', 'endMileage', 'totalDistance', 'endLat', 'endLng', 'status', 'notes', 'updatedAt']))
+      );
+      allow delete: if (isAdmin() || isSupervisor()) && isValidId(missionId);
+    }
+
+    match /fuel_logs/{fuelId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(fuelId) && isValidFuelLog(incoming()) && incoming().id == fuelId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(fuelId) && isValidFuelLog(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        existing().createdBy == request.auth.uid
+      );
+      allow delete: if (isAdmin() || isSupervisor()) && isValidId(fuelId);
+    }
+
+    match /vehicle_tires/{tireId} {
+      allow get: if isVerifiedUser() && isOrgDoc(existing());
+      allow list: if isVerifiedUser() && resource.data.orgId == 'ruamkuson_samutprakan';
+      allow create: if isVerifiedUser() && isValidId(tireId) && isValidVehicleTire(incoming()) && incoming().id == tireId && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(tireId) && isValidVehicleTire(incoming()) && isImmutableOrgMeta() && (
+        isAdmin() ||
+        isSupervisor() ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['treadDepthMm', 'status', 'notes', 'updatedAt'])
+      );
+      allow delete: if (isAdmin() || isSupervisor()) && isValidId(tireId);
     }
 
     match /repairs/{repairId} {

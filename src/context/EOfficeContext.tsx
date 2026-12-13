@@ -38,9 +38,14 @@ import {
   DepartmentUnit,
   EquipmentLoan,
   FireReliefRequest,
+  FuelLogRecord,
   InventoryItem,
+  KitchenMaintenanceRecord,
+  KitchenStockItem,
+  KitchenStockTransaction,
   LeaveRequest,
   LeaveTypePolicy,
+  MedicalMaintenanceLog,
   NotificationCategory,
   NotificationItem,
   PavilionRequest,
@@ -54,6 +59,9 @@ import {
   UserRole,
   Vehicle,
   VehicleInspection,
+  VehicleMaintenanceRecord,
+  VehicleMissionRecord,
+  VehicleTireRecord,
 } from '../types/eoffice';
 import { DEFAULT_PIN_SEED_HASH, sha256Hex } from '../utils/crypto';
 import { PrintPreviewModal } from '../components/PrintPreviewModal';
@@ -83,10 +91,18 @@ interface CachedState {
   leaveRequests: LeaveRequest[];
   medicalItems: InventoryItem[];
   medicalLoans: EquipmentLoan[];
+  medicalMaintenanceLogs: MedicalMaintenanceLog[];
   kitchenItems: InventoryItem[];
   kitchenLoans: EquipmentLoan[];
+  kitchenMaintenance: KitchenMaintenanceRecord[];
+  kitchenStockItems: KitchenStockItem[];
+  kitchenStockTxns: KitchenStockTransaction[];
   vehicles: Vehicle[];
   vehicleInspections: VehicleInspection[];
+  vehicleMaintenance: VehicleMaintenanceRecord[];
+  fuelLogs: FuelLogRecord[];
+  vehicleMissions: VehicleMissionRecord[];
+  vehicleTires: VehicleTireRecord[];
   repairs: RepairRequest[];
   pavilionRequests: PavilionRequest[];
   fireReliefRequests: FireReliefRequest[];
@@ -102,10 +118,18 @@ function getDefaultCache(): CachedState {
     leaveRequests: [],
     medicalItems: [],
     medicalLoans: [],
+    medicalMaintenanceLogs: [],
     kitchenItems: [],
     kitchenLoans: [],
+    kitchenMaintenance: [],
+    kitchenStockItems: [],
+    kitchenStockTxns: [],
     vehicles: [],
     vehicleInspections: [],
+    vehicleMaintenance: [],
+    fuelLogs: [],
+    vehicleMissions: [],
+    vehicleTires: [],
     repairs: [],
     pavilionRequests: [],
     fireReliefRequests: [],
@@ -172,10 +196,18 @@ const PERSISTED_ARRAY_KEYS: (keyof Omit<CachedState, 'settings'>)[] = [
   'leaveRequests',
   'medicalItems',
   'medicalLoans',
+  'medicalMaintenanceLogs',
   'kitchenItems',
   'kitchenLoans',
+  'kitchenMaintenance',
+  'kitchenStockItems',
+  'kitchenStockTxns',
   'vehicles',
   'vehicleInspections',
+  'vehicleMaintenance',
+  'fuelLogs',
+  'vehicleMissions',
+  'vehicleTires',
   'repairs',
   'pavilionRequests',
   'fireReliefRequests',
@@ -807,10 +839,18 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     subscribeCol('leave_requests', 'leaveRequests');
     subscribeCol('medical_items', 'medicalItems');
     subscribeCol('medical_loans', 'medicalLoans');
+    subscribeCol('medical_maintenance_logs', 'medicalMaintenanceLogs');
     subscribeCol('kitchen_items', 'kitchenItems');
     subscribeCol('kitchen_loans', 'kitchenLoans');
+    subscribeCol('kitchen_maintenance', 'kitchenMaintenance');
+    subscribeCol('kitchen_stock', 'kitchenStockItems');
+    subscribeCol('kitchen_stock_txns', 'kitchenStockTxns');
     subscribeCol('vehicles', 'vehicles');
     subscribeCol('vehicle_inspections', 'vehicleInspections');
+    subscribeCol('maintenance', 'vehicleMaintenance');
+    subscribeCol('fuel_logs', 'fuelLogs');
+    subscribeCol('vehicle_missions', 'vehicleMissions');
+    subscribeCol('vehicle_tires', 'vehicleTires');
     subscribeCol('repairs', 'repairs');
     subscribeCol('pavilion_requests', 'pavilionRequests');
     subscribeCol('fire_relief_requests', 'fireReliefRequests');
@@ -1136,10 +1176,18 @@ export const EOfficeProvider: React.FC<{ children: React.ReactNode }> = ({ child
       leave_requests: 'leaveRequests',
       medical_items: 'medicalItems',
       medical_loans: 'medicalLoans',
+      medical_maintenance_logs: 'medicalMaintenanceLogs',
       kitchen_items: 'kitchenItems',
       kitchen_loans: 'kitchenLoans',
+      kitchen_maintenance: 'kitchenMaintenance',
+      kitchen_stock: 'kitchenStockItems',
+      kitchen_stock_txns: 'kitchenStockTxns',
       vehicles: 'vehicles',
       vehicle_inspections: 'vehicleInspections',
+      maintenance: 'vehicleMaintenance',
+      fuel_logs: 'fuelLogs',
+      vehicle_missions: 'vehicleMissions',
+      vehicle_tires: 'vehicleTires',
       repairs: 'repairs',
       pavilion_requests: 'pavilionRequests',
       fire_relief_requests: 'fireReliefRequests',

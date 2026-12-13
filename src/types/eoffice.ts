@@ -228,17 +228,187 @@ export interface LeaveRequest {
   updatedAt?: string;
 }
 
-export interface InventoryItem {
+export type MedicalOperationalStatus =
+  | 'ใช้งานปกติ'
+  | 'ส่งซ่อม'
+  | 'ชำรุด'
+  | 'พักใช้งาน'
+  | 'จำหน่ายออก';
+
+export type MedicalAcquisitionMethod = 'จัดซื้อ' | 'รับบริจาค' | 'โอนย้าย';
+
+export type MedicalMaintenanceTier = 'daily' | 'monthly' | 'annual';
+
+export type MedicalMaintenanceLogType =
+  | 'ตรวจความพร้อม'
+  | 'PM'
+  | 'Calibration'
+  | 'เปลี่ยนอะไหล่/แบตเตอรี่'
+  | 'ซ่อมบำรุง';
+
+export interface MedicalMaintenanceCheckRow {
+  label: string;
+  status: 'pass' | 'warn' | 'fail';
+  remark?: string;
+}
+
+export interface MedicalMaintenanceLog {
+  id: string;
+  orgId: string;
+  assetId: string;
+  assetCode: string;
+  assetName: string;
+  checkTier: MedicalMaintenanceTier;
+  logType: MedicalMaintenanceLogType;
+  performedDate: string; // YYYY-MM-DD
+  inspectorName: string;
+  vendorOrTechnician?: string;
+  checkItems: MedicalMaintenanceCheckRow[];
+  overallResult: 'pass' | 'warning' | 'fail';
+  cost?: number;
+  partsReplaced?: string;
+  nextDueDate?: string;
+  notes?: string;
+  inspectorSignature?: ElectronicSignature;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type KitchenOperationalStatus =
+  | 'พร้อมใช้งาน'
+  | 'ถูกยืม'
+  | 'อยู่ระหว่างซ่อม'
+  | 'ชำรุด'
+  | 'รอจำหน่าย'
+  | 'สูญหาย';
+
+export type KitchenEquipmentCategory =
+  | 'เครื่องครัวไฟฟ้า'
+  | 'เครื่องทำความเย็น'
+  | 'อุปกรณ์ประกอบอาหาร'
+  | 'อุปกรณ์โรงทาน'
+  | 'อุปกรณ์จัดกิจกรรม';
+
+export type KitchenMaintenanceStatus =
+  | 'รอรับเรื่อง'
+  | 'ดำเนินการ'
+  | 'ส่งซ่อม'
+  | 'ซ่อมเสร็จ'
+  | 'ปิดงาน';
+
+export type KitchenMaintenanceUrgency = 'ปกติ' | 'เร่งด่วน' | 'ฉุกเฉิน';
+
+export interface KitchenMaintenanceRecord {
+  id: string;
+  orgId: string;
+  docNumber: string;
+  assetId?: string;
+  assetCode?: string;
+  assetName: string;
+  category?: string;
+  reportDate: string; // YYYY-MM-DD
+  reporterName: string;
+  reporterPhone?: string;
+  issueDescription: string;
+  photoUrl?: string;
+  urgency: KitchenMaintenanceUrgency;
+  repairCost: number;
+  vendorOrTechnician?: string;
+  status: KitchenMaintenanceStatus;
+  completedDate?: string;
+  resolutionNotes?: string;
+  sourceLoanId?: string;
+  approverSignature?: ElectronicSignature;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type KitchenStockGroup = 'ภาชนะ' | 'วัสดุสิ้นเปลือง';
+
+export interface KitchenStockItem {
   id: string;
   orgId: string;
   code: string;
   name: string;
+  stockGroup: KitchenStockGroup;
+  subType: string;
+  unit: string;
+  currentStock: number;
+  minStock: number;
+  totalReceived: number;
+  totalIssued: number;
+  unitCost?: number;
+  storageLocation?: string;
+  lastTxnDate?: string;
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface KitchenStockTransaction {
+  id: string;
+  orgId: string;
+  stockId: string;
+  stockCode: string;
+  stockName: string;
+  stockGroup: KitchenStockGroup;
+  unit: string;
+  txnType: 'in' | 'out';
+  quantity: number;
+  balanceAfter: number;
+  txnDate: string; // YYYY-MM-DD
+  actorName: string;
+  department?: string;
+  purposeOrSource: string;
+  refDocNo?: string;
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  orgId: string;
+  code: string;
+  registryNumber?: string;
+  name: string;
   category: string;
+  subType?: string;
+  brand?: string;
+  model?: string;
+  serialNumber?: string;
+  imageDataUrl?: string;
   unit: string;
   totalStock: number;
   availableStock: number;
   condition: string;
+  operationalStatus?: MedicalOperationalStatus | KitchenOperationalStatus;
   location?: string;
+  receivedDate?: string;
+  acquisitionMethod?: MedicalAcquisitionMethod;
+  refDocNumber?: string;
+  costPrice?: number;
+  vendorOrDonor?: string;
+  responsibleDept?: string;
+  installLocation?: string;
+  assignedVehicleId?: string;
+  assignedVehicleCallsign?: string;
+  custodianName?: string;
+  pmCycleDays?: number;
+  nextPmDate?: string;
+  nextCalibrationDate?: string;
+  warrantyExpiryDate?: string;
+  licenseExpiryDate?: string;
+  batteryReplacedDate?: string;
+  batteryLifespanMonths?: number;
+  usefulLifeYears?: number;
+  lastCheckedAt?: string;
+  lastCheckedBy?: string;
+  notes?: string;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;
@@ -252,21 +422,56 @@ export interface LoanLineItem {
   quantity: number;
 }
 
+export interface LoanChecklistEntry {
+  label: string;
+  checked: boolean;
+  remark?: string;
+}
+
+export type LoanReturnCondition = 'ปกติ' | 'ชำรุด' | 'สูญหาย';
+
+export type EquipmentLoanStatus =
+  | 'pending_supervisor'
+  | 'pending_manager'
+  | 'approved'
+  | 'borrowed'
+  | 'returned'
+  | 'rejected';
+
 export interface EquipmentLoan {
   id: string;
   orgId: string;
   docNumber: string;
   borrowerName: string;
+  borrowerPosition?: string;
+  borrowerDepartment?: string;
   borrowerPhone?: string;
   purpose: string;
   borrowDate: string;
   dueDate: string;
+  issueDate?: string;
+  issuedByName?: string;
   returnDate?: string;
+  returnedCondition?: LoanReturnCondition;
+  returnedByName?: string;
   items: LoanLineItem[];
-  status: 'borrowed' | 'returned';
+  status: EquipmentLoanStatus;
   borrowerSignature?: ElectronicSignature;
+  supervisorSignature?: ElectronicSignature;
   staffSignature?: ElectronicSignature;
   approverSignature?: ElectronicSignature;
+  issuedBySignature?: ElectronicSignature;
+  supervisorNote?: string;
+  rejectionReason?: string;
+  preBorrowChecked?: boolean;
+  preBorrowCheckItems?: LoanChecklistEntry[];
+  preBorrowPhotoUrl?: string;
+  preBorrowNotes?: string;
+  postReturnChecked?: boolean;
+  postReturnCheckItems?: LoanChecklistEntry[];
+  returnPhotoUrl?: string;
+  damageDescription?: string;
+  estimatedDamageCost?: number;
   returnNotes?: string;
   createdBy: string;
   createdAt?: string;
@@ -282,23 +487,56 @@ export type StandardVehicleType =
   | 'MOTORLANCE'
   | 'WATER RESCUE';
 
+export interface VehicleDocuments {
+  registrationDoc?: string;
+  registrationFile?: string;
+  insurancePolicyNo?: string;
+  insuranceProvider?: string;
+  insuranceExpiry?: string; // YYYY-MM-DD
+  prbNo?: string;
+  prbExpiry?: string; // YYYY-MM-DD
+  taxExpiry?: string; // YYYY-MM-DD
+  annualInspectionExpiry?: string; // YYYY-MM-DD
+}
+
 export interface Vehicle {
   id: string;
   orgId: string;
+  vehicleNo?: string;
   callsign: string;
   plateNumber: string;
   vehicleType: string;
+  brand?: string;
+  model?: string;
+  year?: number;
+  vin?: string;
+  engineNumber?: string;
+  color?: string;
+  mileage?: number;
+  imageUrl?: string;
   station: string;
+  parkingSpot?: string;
   driverName: string;
   crewNames?: string;
   status: 'ready' | 'on_mission' | 'maintenance';
+  gpsLat?: number;
+  gpsLng?: number;
+  gpsSpeedKmh?: number;
+  gpsUpdatedAt?: string;
+  pmIntervalKm?: number;
+  nextPmMileage?: number;
+  nextPmDate?: string;
+  documents?: VehicleDocuments;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;
 }
 
+export type InspectionCheckGroup = 'engine_body' | 'emergency_gear' | 'medical_equipment';
+
 export interface InspectionCheckItem {
   no: number;
+  group?: InspectionCheckGroup;
   label: string;
   status: 'normal' | 'warning' | 'fail';
   remark?: string;
@@ -311,6 +549,8 @@ export interface VehicleInspection {
   callsign: string;
   plateNumber: string;
   inspectionDate: string;
+  shiftLabel?: string;
+  mileageAtInspection?: number;
   inspectorName: string;
   checklist: InspectionCheckItem[];
   overallStatus: 'pass' | 'needs_repair';
@@ -321,8 +561,122 @@ export interface VehicleInspection {
   createdAt?: string;
 }
 
+export type VehicleMaintenanceType = 'mileage_pm' | 'time_pm' | 'corrective' | 'inspection_fix';
+
+export interface VehicleMaintenanceRecord {
+  id: string;
+  orgId: string;
+  vehicleId: string;
+  callsign: string;
+  plateNumber: string;
+  maintenanceType: VehicleMaintenanceType;
+  scheduleCycle?: string;
+  repairDate: string; // YYYY-MM-DD
+  vendor: string;
+  description: string;
+  cost: number;
+  mileageAtService?: number;
+  nextDueDate?: string;
+  nextDueMileage?: number;
+  status: 'scheduled' | 'in_progress' | 'completed';
+  receiptRef?: string;
+  receiptImageUrl?: string;
+  notes?: string;
+  approverSignature?: ElectronicSignature;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type VehicleMissionType =
+  | 'รับผู้ป่วยฉุกเฉิน'
+  | 'ส่งต่อผู้ป่วย'
+  | 'กู้ภัย'
+  | 'สาธารณกุศล'
+  | 'สนับสนุนกิจกรรม'
+  | 'ฝึกอบรม';
+
+export interface VehicleMissionRecord {
+  id: string;
+  orgId: string;
+  vehicleId: string;
+  callsign: string;
+  plateNumber: string;
+  missionDate: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime?: string;
+  startMileage: number;
+  endMileage?: number;
+  totalDistance?: number;
+  driverName: string;
+  crewNames?: string;
+  missionType: VehicleMissionType;
+  missionDetail: string;
+  originLocation?: string;
+  destinationLocation?: string;
+  startLat?: number;
+  startLng?: number;
+  endLat?: number;
+  endLng?: number;
+  status: 'active' | 'completed' | 'cancelled';
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type FuelType = 'ดีเซล' | 'แก๊สโซฮอล์ 95' | 'แก๊สโซฮอล์ 91' | 'E20' | 'NGV/EV';
+
+export interface FuelLogRecord {
+  id: string;
+  orgId: string;
+  vehicleId: string;
+  callsign: string;
+  plateNumber: string;
+  fuelDate: string; // YYYY-MM-DD
+  stationName: string;
+  fuelType: FuelType;
+  liters: number;
+  pricePerLiter: number;
+  amount: number;
+  mileage: number;
+  previousMileage?: number;
+  distanceKm?: number;
+  kmPerLiter?: number;
+  driverName: string;
+  receiptRef?: string;
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface VehicleTireRecord {
+  id: string;
+  orgId: string;
+  vehicleId: string;
+  callsign: string;
+  plateNumber: string;
+  position: string;
+  brand: string;
+  model: string;
+  size: string;
+  installedDate: string; // YYYY-MM-DD
+  installedMileage: number;
+  replaceIntervalKm: number;
+  maxAgeYears: number;
+  treadDepthMm: number;
+  minTreadDepthMm: number;
+  cost: number;
+  status: 'active' | 'warning' | 'replaced';
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export type RepairCategory = 'vehicle' | 'medical' | 'office' | 'building';
-export type RepairStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+export type RepairStatus = 'pending' | 'in_progress' | 'external_repair' | 'completed' | 'cancelled';
 
 export interface RepairRequest {
   id: string;
@@ -464,7 +818,10 @@ export type NotificationCategory =
   | 'loan'
   | 'pavilion'
   | 'repair'
-  | 'fire_relief';
+  | 'fire_relief'
+  | 'medical_alert'
+  | 'fleet_alert'
+  | 'kitchen_alert';
 
 export interface NotificationItem {
   id: string;

@@ -35,6 +35,7 @@ const CATEGORY_META: Record<RepairCategory, { label: string; subOptions: string[
 const STATUS_LABELS: Record<RepairStatus, string> = {
   pending: 'รอดำเนินการ',
   in_progress: 'กำลังซ่อมบำรุง',
+  external_repair: 'ส่งซ่อมภายนอก',
   completed: 'ซ่อมเสร็จสิ้น',
   cancelled: 'ยกเลิก',
 };
@@ -323,11 +324,13 @@ export const RepairModule: React.FC = () => {
                         className={`font-medium ${
                           rep.status === 'completed'
                             ? 'text-emerald-700'
-                            : rep.status === 'in_progress'
-                              ? 'text-blue-800'
-                              : rep.status === 'cancelled'
-                                ? 'text-slate-400'
-                                : 'text-amber-700'
+                            : rep.status === 'external_repair'
+                              ? 'text-purple-800'
+                              : rep.status === 'in_progress'
+                                ? 'text-blue-800'
+                                : rep.status === 'cancelled'
+                                  ? 'text-slate-400'
+                                  : 'text-amber-700'
                         }`}
                       >
                         {STATUS_LABELS[rep.status]}
@@ -549,6 +552,7 @@ export const RepairModule: React.FC = () => {
                     >
                       <option value="pending">รอดำเนินการ</option>
                       <option value="in_progress">กำลังซ่อมบำรุง</option>
+                      <option value="external_repair">ส่งซ่อมภายนอก</option>
                       <option value="completed">ซ่อมเสร็จสิ้น</option>
                       <option value="cancelled">ยกเลิก</option>
                     </select>

@@ -10,6 +10,7 @@ import {
   renderOfficialHeaderHtml,
 } from '../utils/exportUtils';
 import { formatThaiDate } from '../utils/leaveCalculator';
+import { VEHICLE_STATUS_LABELS, formatVehicleTypeLabel } from '../data/fleetData';
 
 type ReportKey =
   | 'incoming'
@@ -29,7 +30,7 @@ const REPORT_DEFS: { key: ReportKey; title: string; subtitle: string }[] = [
   { key: 'loans', title: 'รายงานการยืม-คืน', subtitle: 'รวมรายการยืม-คืนพัสดุการแพทย์และอุปกรณ์ครัว' },
   { key: 'inventory', title: 'รายงานครุภัณฑ์', subtitle: 'ยอดคงเหลือพัสดุการแพทย์และอุปกรณ์ครัวทั้งหมด' },
   { key: 'repairs', title: 'รายงานการซ่อม', subtitle: 'สรุปงานแจ้งซ่อม 4 หมวดและประมาณการค่าใช้จ่าย' },
-  { key: 'vehicles', title: 'รายงานรถพยาบาล', subtitle: 'สถานะรถพยาบาล/กู้ภัย และผลตรวจสภาพ 12 รายการ' },
+  { key: 'vehicles', title: 'รายงานรถพยาบาล', subtitle: 'สถานะรถ เลขไมล์ เอกสารประจำรถ ค่าน้ำมัน และค่าซ่อมบำรุง' },
   { key: 'pavilion', title: 'รายงานการใช้ศาลาสวดอภิธรรม', subtitle: 'สถิติคำขอใช้ศาลา กำหนดการ และสถานะอนุมัติ' },
   { key: 'fire_relief', title: 'รายงานสงเคราะห์เพลิงไหม้ (อค.02)', subtitle: 'สรุปเหตุเพลิงไหม้ ผู้ประสบภัย และยอดเงิน/สิ่งของสงเคราะห์' },
 ];
@@ -44,6 +45,9 @@ export const ReportsModule: React.FC = () => {
     kitchenItems,
     kitchenLoans,
     vehicles,
+    vehicleMaintenance,
+    fuelLogs,
+    vehicleMissions,
     repairs,
     pavilionRequests,
     fireReliefRequests,
@@ -87,13 +91,16 @@ export const ReportsModule: React.FC = () => {
       case 'loans':
         return [
           ...medicalLoans.map((l) => ({
-            หมวด: 'พัสดุการแพทย์',
+            หมวด: 'ครุภัณฑ์การแพทย์',
             เลขที่: l.docNumber,
             ผู้ยืม: l.borrowerName,
             วัตถุประสงค์: l.purpose,
             วันที่ยืม: formatThaiDate(l.borrowDate),
             กำหนดคืน: formatThaiDate(l.dueDate),
-            สถานะ: l.status === 'returned' ? 'คืนแล้ว' : 'กำลังยืม',
+            สถานะ:
+              l.status === 'returned'
+                ? `คืนแล้ว (${l.returnedCondition || 'ปกติ'})`
+                : 'กำลังยืม',
           })),
           ...kitchenLoans.map((l) => ({
             หมวด: 'อุปกรณ์ครัว',
@@ -102,28 +109,43 @@ export const ReportsModule: React.FC = () => {
             วัตถุประสงค์: l.purpose,
             วันที่ยืม: formatThaiDate(l.borrowDate),
             กำหนดคืน: formatThaiDate(l.dueDate),
-            สถานะ: l.status === 'returned' ? 'คืนแล้ว' : 'กำลังยืม',
+            สถานะ:
+              l.status === 'returned'
+                ? `คืนแล้ว (${l.returnedCondition || 'ปกติ'})`
+                : l.status === 'borrowed'
+                  ? 'กำลังยืม'
+                  : l.status === 'pending_supervisor'
+                    ? 'รอหัวหน้าฝ่าย'
+                    : l.status === 'pending_manager'
+                      ? 'รอผู้ดูแลพัสดุอนุมัติ'
+                      : l.status === 'approved'
+                        ? 'รอจ่ายอุปกรณ์'
+                        : 'ไม่อนุมัติ',
           })),
         ];
       case 'inventory':
         return [
           ...medicalItems.map((i) => ({
-            ประเภทคลัง: 'พัสดุการแพทย์',
+            ประเภทคลัง: 'ครุภัณฑ์การแพทย์',
             รหัส: i.code,
             ชื่อรายการ: i.name,
-            หมวดหมู่: i.category,
+            หมวดหมู่: `${i.category}${i.subType ? ` (${i.subType})` : ''}`,
             ทั้งหมด: i.totalStock,
             คงเหลือ: i.availableStock,
             หน่วย: i.unit,
+            จุดติดตั้งหรือรถ: i.assignedVehicleCallsign || i.installLocation || i.location || '-',
+            สถานะ: i.operationalStatus || i.condition,
           })),
           ...kitchenItems.map((i) => ({
             ประเภทคลัง: 'อุปกรณ์ครัว',
             รหัส: i.code,
             ชื่อรายการ: i.name,
-            หมวดหมู่: i.category,
+            หมวดหมู่: `${i.category}${i.subType ? ` (${i.subType})` : ''}`,
             ทั้งหมด: i.totalStock,
             คงเหลือ: i.availableStock,
             หน่วย: i.unit,
+            จุดติดตั้งหรือรถ: i.location || '-',
+            สถานะ: i.operationalStatus || i.condition,
           })),
         ];
       case 'repairs':
@@ -137,14 +159,30 @@ export const ReportsModule: React.FC = () => {
           สถานะ: r.status,
         }));
       case 'vehicles':
-        return vehicles.map((v) => ({
-          นามเรียกขาน: v.callsign,
-          ทะเบียน: v.plateNumber,
-          ประเภทรถ: v.vehicleType,
-          สถานีประจำ: v.station,
-          พนักงานขับรถ: v.driverName,
-          สถานะ: v.status,
-        }));
+        return vehicles.map((v) => {
+          const fuelCost = fuelLogs
+            .filter((f) => f.vehicleId === v.id)
+            .reduce((s, f) => s + Number(f.amount || 0), 0);
+          const maintCost = vehicleMaintenance
+            .filter((m) => m.vehicleId === v.id)
+            .reduce((s, m) => s + Number(m.cost || 0), 0);
+          const missionCount = vehicleMissions.filter((m) => m.vehicleId === v.id).length;
+          return {
+            รหัสรถ: v.vehicleNo || '-',
+            นามเรียกขาน: v.callsign,
+            ทะเบียน: v.plateNumber,
+            ประเภทรถ: formatVehicleTypeLabel(v.vehicleType),
+            เลขไมล์ล่าสุด: v.mileage || 0,
+            สถานีประจำ: v.station,
+            พนักงานขับรถ: v.driverName,
+            สถานะ: VEHICLE_STATUS_LABELS[v.status],
+            ภาษีหมดอายุ: v.documents?.taxExpiry || '-',
+            พรบหมดอายุ: v.documents?.prbExpiry || '-',
+            ค่าน้ำมันรวม: fuelCost,
+            ค่าซ่อมบำรุงรวม: maintCost,
+            จำนวนภารกิจ: missionCount,
+          };
+        });
       case 'pavilion':
         return pavilionRequests.map((p) => ({
           เลขที่: p.docNumber,

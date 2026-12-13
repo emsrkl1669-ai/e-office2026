@@ -1,38 +1,87 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Ambulance,
+  BarChart3,
   CheckCircle2,
+  CircleDot,
   ClipboardCheck,
   Edit3,
+  FileWarning,
+  Fuel,
+  MapPin,
   PenTool,
   Plus,
   Printer,
   Search,
+  Sparkles,
+  Stethoscope,
   Trash2,
-  X,
+  Wrench,
 } from 'lucide-react';
 import { useEOffice } from '../context/EOfficeContext';
 import {
+  FLEET_VEHICLE_CATEGORIES,
+  INSPECTION_GROUP_LABELS,
+  VEHICLE_STATUS_LABELS,
+  buildFoundationStarterVehicles,
+  computeFleetAlerts,
+  diffDaysFromToday,
+  formatVehicleTypeLabel,
+} from '../data/fleetData';
+import {
   MANAGER_NAME,
   MANAGER_POSITION,
-  ORG_ID,
   STANDARD_VEHICLE_TYPES,
-  VEHICLE_INSPECTION_TEMPLATE,
 } from '../data/seedData';
 import {
   ElectronicSignature,
-  InspectionCheckItem,
+  FuelLogRecord,
+  RepairRequest,
   Vehicle,
   VehicleInspection,
+  VehicleMaintenanceRecord,
+  VehicleMissionRecord,
+  VehicleTireRecord,
 } from '../types/eoffice';
-import { escapeHtml, renderOfficialHeaderHtml, renderSignatureBlockHtml } from '../utils/exportUtils';
+import {
+  escapeHtml,
+  renderOfficialHeaderHtml,
+  renderSignatureBlockHtml,
+} from '../utils/exportUtils';
 import { formatThaiDate } from '../utils/leaveCalculator';
 import { SignaturePadModal } from '../components/SignaturePadModal';
+import { FleetDashboardTab } from '../components/FleetDashboardTab';
+import { FleetVehicleModal } from '../components/FleetVehicleModal';
+import {
+  FleetInspectionModal,
+  FleetQuickRepairModal,
+} from '../components/FleetInspectionModal';
+import { FleetMaintenanceAndRepairTab } from '../components/FleetMaintenanceAndRepairTab';
+import { FleetMissionsFuelTab } from '../components/FleetMissionsFuelTab';
+import { FleetTiresTab } from '../components/FleetTiresTab';
+import { FleetGpsMapTab } from '../components/FleetGpsMapTab';
+
+type FleetTabKey =
+  | 'dashboard'
+  | 'vehicles'
+  | 'inspections'
+  | 'maintenance_repair'
+  | 'missions_fuel'
+  | 'tires'
+  | 'gps';
 
 export const FleetModule: React.FC = () => {
   const {
     vehicles,
     vehicleInspections,
+    vehicleMaintenance,
+    vehicleMissions,
+    fuelLogs,
+    vehicleTires,
+    medicalItems,
+    repairs,
+    staff,
     settings,
     currentStaff,
     canApproveTier2,
@@ -43,146 +92,132 @@ export const FleetModule: React.FC = () => {
     openPrintPreview,
   } = useEOffice();
 
-  const [tab, setTab] = useState<'vehicles' | 'inspections'>('vehicles');
+  const [tab, setTab] = useState<FleetTabKey>('dashboard');
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
 
-  // Vehicle CRUD modal
-  const [vehicleModal, setVehicleModal] = useState(false);
+  // Modals
+  const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
-  const [callsign, setCallsign] = useState('');
-  const [plateNumber, setPlateNumber] = useState('');
-  const [vehicleType, setVehicleType] = useState('ALS');
-  const [customTypeInput, setCustomTypeInput] = useState('');
-  const [station, setStation] = useState('');
-  const [driverName, setDriverName] = useState('');
-  const [crewNames, setCrewNames] = useState('');
-  const [status, setStatus] = useState<Vehicle['status']>('ready');
-
-  // Inspection Modal (12 items)
-  const [inspectModal, setInspectModal] = useState(false);
-  const [inspectVehicleId, setInspectVehicleId] = useState('');
-  const [inspectionDate, setInspectionDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [checklist, setChecklist] = useState<InspectionCheckItem[]>(() =>
-    VEHICLE_INSPECTION_TEMPLATE.map((item) => ({ ...item, status: 'normal', remark: '' }))
-  );
-  const [inspectNotes, setInspectNotes] = useState('');
-  const [inspectSig, setInspectSig] = useState<ElectronicSignature | undefined>(undefined);
-  const [sigOpen, setSigOpen] = useState(false);
+  const [inspectModalOpen, setInspectModalOpen] = useState(false);
+  const [inspectInitialVehicle, setInspectInitialVehicle] = useState<Vehicle | null>(null);
+  const [quickRepairModalOpen, setQuickRepairModalOpen] = useState(false);
+  const [quickRepairVehicle, setQuickRepairVehicle] = useState<Vehicle | null>(null);
   const [approveInspTarget, setApproveInspTarget] = useState<VehicleInspection | null>(null);
 
+  const canManageFleet =
+    currentStaff?.role === 'Admin' ||
+    currentStaff?.role === 'Manager' ||
+    currentStaff?.role === 'Supervisor' ||
+    currentStaff?.role === 'Registrar';
+
+  const alerts = useMemo(
+    () =>
+      computeFleetAlerts(
+        vehicles,
+        vehicleTires,
+        repairs,
+        vehicleMaintenance,
+        45
+      ),
+    [vehicles, vehicleTires, repairs, vehicleMaintenance]
+  );
+
   const allVehicleTypes = useMemo(
-    () => Array.from(new Set([...STANDARD_VEHICLE_TYPES, ...(settings.customVehicleTypes || [])])),
+    () =>
+      Array.from(
+        new Set([
+          ...FLEET_VEHICLE_CATEGORIES.map((c) => c.value),
+          ...STANDARD_VEHICLE_TYPES,
+          ...(settings.customVehicleTypes || []),
+        ])
+      ),
     [settings.customVehicleTypes]
   );
 
-  const openAddVehicle = () => {
-    setEditingVehicle(null);
-    setCallsign('');
-    setPlateNumber('');
-    setVehicleType('ALS');
-    setCustomTypeInput('');
-    setStation('สำนักงานใหญ่มูลนิธิร่วมกุศลสมุทรปราการ');
-    setDriverName('');
-    setCrewNames('');
-    setStatus('ready');
-    setVehicleModal(true);
-  };
-
-  const openEditVehicle = (v: Vehicle) => {
-    setEditingVehicle(v);
-    setCallsign(v.callsign);
-    setPlateNumber(v.plateNumber);
-    setVehicleType(v.vehicleType);
-    setCustomTypeInput('');
-    setStation(v.station);
-    setDriverName(v.driverName);
-    setCrewNames(v.crewNames || '');
-    setStatus(v.status);
-    setVehicleModal(true);
-  };
-
-  const handleSaveVehicle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    let finalType = vehicleType;
-    if (vehicleType === '__CUSTOM__' && customTypeInput.trim()) {
-      finalType = customTypeInput.trim().toUpperCase();
-      if (!allVehicleTypes.includes(finalType)) {
-        await updateAppSettings({
-          ...settings,
-          customVehicleTypes: [...(settings.customVehicleTypes || []), finalType],
-        });
+  const filteredVehicles = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return vehicles.filter((v) => {
+      if (
+        typeFilter !== 'all' &&
+        v.vehicleType !== typeFilter &&
+        formatVehicleTypeLabel(v.vehicleType) !== typeFilter
+      ) {
+        return false;
       }
+      if (!q) return true;
+      return (
+        v.callsign.toLowerCase().includes(q) ||
+        v.plateNumber.toLowerCase().includes(q) ||
+        (v.vehicleNo || '').toLowerCase().includes(q) ||
+        v.station.toLowerCase().includes(q) ||
+        v.driverName.toLowerCase().includes(q)
+      );
+    });
+  }, [vehicles, searchTerm, typeFilter]);
+
+  const sortedInspections = useMemo(
+    () =>
+      [...vehicleInspections].sort((a, b) =>
+        b.inspectionDate.localeCompare(a.inspectionDate)
+      ),
+    [vehicleInspections]
+  );
+
+  const handleLoadStarterVehicles = async () => {
+    if (vehicles.length > 0) return;
+    const samples = buildFoundationStarterVehicles(currentStaff?.id || 'local');
+    for (const v of samples) {
+      await saveRecord('vehicles', v, true);
+    }
+    await pushNotification(
+      'นำเข้าชุดรถตัวอย่างมูลนิธิฯ สำเร็จ',
+      `เพิ่มรถปฏิบัติการตัวอย่าง ${samples.length} คัน พร้อมพิกัด GPS จุดจอดสมุทรปราการ`,
+      'fleet_alert'
+    );
+  };
+
+  const handleSaveVehicle = async (vehicle: Vehicle, isNew: boolean) => {
+    await saveRecord('vehicles', vehicle, isNew);
+  };
+
+  const handleAddCustomType = async (newType: string) => {
+    if (!allVehicleTypes.includes(newType)) {
+      await updateAppSettings({
+        ...settings,
+        customVehicleTypes: [...(settings.customVehicleTypes || []), newType],
+      });
+    }
+  };
+
+  const handleSaveInspection = async (
+    inspection: VehicleInspection,
+    updatedMileage?: number,
+    autoRepair?: RepairRequest
+  ) => {
+    await saveRecord('vehicle_inspections', inspection, true);
+
+    const targetVeh = vehicles.find((v) => v.id === inspection.vehicleId);
+    if (targetVeh && updatedMileage !== undefined && updatedMileage > (targetVeh.mileage || 0)) {
+      await saveRecord('vehicles', { ...targetVeh, mileage: updatedMileage }, false);
     }
 
-    const payload: Vehicle = {
-      id: editingVehicle ? editingVehicle.id : `veh_${Date.now()}`,
-      orgId: ORG_ID,
-      callsign: callsign.trim(),
-      plateNumber: plateNumber.trim(),
-      vehicleType: finalType,
-      station: station.trim(),
-      driverName: driverName.trim(),
-      crewNames: crewNames.trim() || undefined,
-      status,
-      createdBy: editingVehicle?.createdBy || currentStaff?.id || 'local',
-      createdAt: editingVehicle?.createdAt,
-    };
-
-    await saveRecord('vehicles', payload, !editingVehicle);
-    setVehicleModal(false);
-  };
-
-  const openInspectionForVehicle = (vehicle?: Vehicle) => {
-    const target = vehicle || vehicles[0];
-    setInspectVehicleId(target?.id || '');
-    setInspectionDate(new Date().toISOString().slice(0, 10));
-    setChecklist(
-      VEHICLE_INSPECTION_TEMPLATE.map((item) => ({ ...item, status: 'normal', remark: '' }))
-    );
-    setInspectNotes('');
-    setInspectSig(undefined);
-    setInspectModal(true);
-  };
-
-  const updateCheckItem = (no: number, field: 'status' | 'remark', val: string) => {
-    setChecklist((prev) =>
-      prev.map((item) => (item.no === no ? { ...item, [field]: val } : item))
-    );
-  };
-
-  const handleSaveInspection = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetVeh = vehicles.find((v) => v.id === inspectVehicleId);
-    if (!targetVeh) return;
-
-    const hasIssue = checklist.some((c) => c.status === 'fail' || c.status === 'warning');
-    const record: VehicleInspection = {
-      id: `insp_${Date.now()}`,
-      orgId: ORG_ID,
-      vehicleId: targetVeh.id,
-      callsign: targetVeh.callsign,
-      plateNumber: targetVeh.plateNumber,
-      inspectionDate,
-      inspectorName: currentStaff?.fullName || '-',
-      checklist,
-      overallStatus: hasIssue ? 'needs_repair' : 'pass',
-      notes: inspectNotes.trim() || undefined,
-      inspectorSignature: inspectSig,
-      createdBy: currentStaff?.id || 'local',
-    };
-
-    await saveRecord('vehicle_inspections', record, true);
-    setInspectModal(false);
+    if (autoRepair) {
+      await saveRecord('repairs', autoRepair, true);
+      await pushNotification(
+        `ตรวจพบจุดชำรุด: ${inspection.callsign}`,
+        `ระบบเปิดใบแจ้งซ่อม ${autoRepair.docNumber} อัตโนมัติ`,
+        'repair'
+      );
+    }
     setTab('inspections');
   };
 
-  const handleApproveInspection = async (insp: VehicleInspection, sig: ElectronicSignature) => {
-    const updated: VehicleInspection = {
-      ...insp,
-      approverSignature: sig,
-    };
-    await saveRecord('vehicle_inspections', updated, false);
+  const handleApproveInspection = async (
+    insp: VehicleInspection,
+    sig: ElectronicSignature
+  ) => {
+    await saveRecord('vehicle_inspections', { ...insp, approverSignature: sig }, false);
     await pushNotification(
       `อนุมัติผลตรวจสภาพรถ ${insp.callsign}`,
       `ลงนามรับรองโดย ${sig.signerName}`,
@@ -190,44 +225,131 @@ export const FleetModule: React.FC = () => {
     );
   };
 
+  const handleCreateQuickRepair = async (
+    repair: RepairRequest,
+    markVehicleMaintenance: boolean
+  ) => {
+    await saveRecord('repairs', repair, true);
+    if (markVehicleMaintenance) {
+      const targetVeh = vehicles.find(
+        (v) => v.plateNumber === repair.locationOrPlate || repair.assetName.includes(v.callsign)
+      );
+      if (targetVeh) {
+        await saveRecord('vehicles', { ...targetVeh, status: 'maintenance' }, false);
+      }
+    }
+    await pushNotification(
+      `แจ้งซ่อมรถออนไลน์ ${repair.docNumber}`,
+      `${repair.assetName} · ${repair.issueDescription}`,
+      'repair'
+    );
+    setTab('maintenance_repair');
+  };
+
+  const handleSaveMaintenance = async (
+    rec: VehicleMaintenanceRecord,
+    isNew: boolean,
+    vehicleUpdate?: Partial<Vehicle>
+  ) => {
+    await saveRecord('maintenance', rec, isNew);
+    if (vehicleUpdate) {
+      const targetVeh = vehicles.find((v) => v.id === rec.vehicleId);
+      if (targetVeh) {
+        await saveRecord('vehicles', { ...targetVeh, ...vehicleUpdate }, false);
+      }
+    }
+  };
+
+  const handleSaveMission = async (
+    mission: VehicleMissionRecord,
+    isNew: boolean,
+    vehicleUpdate?: Partial<Vehicle>
+  ) => {
+    await saveRecord('vehicle_missions', mission, isNew);
+    if (vehicleUpdate) {
+      const targetVeh = vehicles.find((v) => v.id === mission.vehicleId);
+      if (targetVeh) {
+        await saveRecord('vehicles', { ...targetVeh, ...vehicleUpdate }, false);
+      }
+    }
+  };
+
+  const handleSaveFuelLog = async (
+    log: FuelLogRecord,
+    isNew: boolean,
+    vehicleUpdate?: Partial<Vehicle>
+  ) => {
+    await saveRecord('fuel_logs', log, isNew);
+    if (vehicleUpdate) {
+      const targetVeh = vehicles.find((v) => v.id === log.vehicleId);
+      if (targetVeh) {
+        await saveRecord('vehicles', { ...targetVeh, ...vehicleUpdate }, false);
+      }
+    }
+  };
+
+  const handleUpdateVehicleGps = async (
+    vehicle: Vehicle,
+    lat: number,
+    lng: number,
+    speedKmh: number
+  ) => {
+    await saveRecord(
+      'vehicles',
+      {
+        ...vehicle,
+        gpsLat: lat,
+        gpsLng: lng,
+        gpsSpeedKmh: speedKmh,
+        gpsUpdatedAt: new Date().toISOString(),
+      },
+      false
+    );
+  };
+
   const printInspectionReport = (insp: VehicleInspection) => {
+    const hasGroups = insp.checklist.some((c) => Boolean(c.group));
     const rowsHtml = insp.checklist
-      .map(
-        (c) => `
+      .map((c) => {
+        const groupTitle = c.group ? INSPECTION_GROUP_LABELS[c.group]?.title || '' : '';
+        return `
       <tr>
-        <td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:center;">${c.no}</td>
-        <td style="padding:6px 8px;border:1px solid #cbd5e1;">${escapeHtml(c.label)}</td>
-        <td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:center;">${c.status === 'normal' ? '✓' : ''}</td>
-        <td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:center;">${c.status === 'warning' ? '✓' : ''}</td>
-        <td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:center;">${c.status === 'fail' ? '✓' : ''}</td>
-        <td style="padding:6px 8px;border:1px solid #cbd5e1;">${escapeHtml(c.remark || '-')}</td>
+        <td style="padding:5px 8px;border:1px solid #cbd5e1;text-align:center;">${c.no}</td>
+        <td style="padding:5px 8px;border:1px solid #cbd5e1;">
+          ${hasGroups && groupTitle ? `<div style="font-size:10px;color:#64748b;">${escapeHtml(groupTitle)}</div>` : ''}
+          ${escapeHtml(c.label)}
+        </td>
+        <td style="padding:5px 8px;border:1px solid #cbd5e1;text-align:center;">${c.status === 'normal' ? '✓' : ''}</td>
+        <td style="padding:5px 8px;border:1px solid #cbd5e1;text-align:center;">${c.status === 'warning' ? '✓' : ''}</td>
+        <td style="padding:5px 8px;border:1px solid #cbd5e1;text-align:center;">${c.status === 'fail' ? '✓' : ''}</td>
+        <td style="padding:5px 8px;border:1px solid #cbd5e1;">${escapeHtml(c.remark || '-')}</td>
       </tr>
-    `
-      )
+    `;
+      })
       .join('');
 
     const html = `
-      ${renderOfficialHeaderHtml('ใบตรวจเช็คสภาพรถพยาบาลและยานพาหนะ (12 รายการ)', insp.callsign)}
-      <div style="font-size:14px;line-height:1.7;margin-bottom:12px;">
-        <div><strong>นามเรียกขาน:</strong> ${escapeHtml(insp.callsign)} &nbsp;|&nbsp; <strong>ทะเบียน:</strong> ${escapeHtml(insp.plateNumber)}</div>
-        <div><strong>วันที่ตรวจ:</strong> ${escapeHtml(formatThaiDate(insp.inspectionDate))} &nbsp;|&nbsp; <strong>ผู้ตรวจสภาพ:</strong> ${escapeHtml(insp.inspectorName)}</div>
+      ${renderOfficialHeaderHtml(`ใบตรวจสภาพรถประจำวัน (${insp.checklist.length} รายการ)`, insp.callsign)}
+      <div style="font-size:13.5px;line-height:1.65;margin-bottom:10px;">
+        <div><strong>นามเรียกขาน:</strong> ${escapeHtml(insp.callsign)} &nbsp;|&nbsp; <strong>ทะเบียน:</strong> ${escapeHtml(insp.plateNumber)}${insp.mileageAtInspection !== undefined ? ` &nbsp;|&nbsp; <strong>เลขไมล์:</strong> ${insp.mileageAtInspection.toLocaleString('th-TH')} กม.` : ''}</div>
+        <div><strong>วันที่ตรวจ:</strong> ${escapeHtml(formatThaiDate(insp.inspectionDate))}${insp.shiftLabel ? ` &nbsp;|&nbsp; <strong>ผลัดเวร:</strong> ${escapeHtml(insp.shiftLabel)}` : ''} &nbsp;|&nbsp; <strong>ผู้ตรวจ:</strong> ${escapeHtml(insp.inspectorName)}</div>
         <div><strong>สรุปผลตรวจ:</strong> ${insp.overallStatus === 'pass' ? 'ปกติพร้อมปฏิบัติงาน' : 'พบจุดควรตรวจซ่อมบำรุง'}</div>
       </div>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
         <thead>
           <tr style="background:#f1f5f9;">
-            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:50px;">ข้อ</th>
+            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:45px;">ข้อ</th>
             <th style="padding:6px 8px;border:1px solid #cbd5e1;">รายการตรวจเช็ค</th>
-            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:65px;">ปกติ</th>
-            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:75px;">ควรระวัง</th>
-            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:75px;">ชำรุด</th>
+            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:55px;">ปกติ</th>
+            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:65px;">ควรระวัง</th>
+            <th style="padding:6px 8px;border:1px solid #cbd5e1;width:55px;">ชำรุด</th>
             <th style="padding:6px 8px;border:1px solid #cbd5e1;">หมายเหตุ</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      ${insp.notes ? `<div style="margin-top:10px;font-size:13px;"><strong>บันทึกเพิ่มเติม:</strong> ${escapeHtml(insp.notes)}</div>` : ''}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px;">
+      ${insp.notes ? `<div style="margin-top:8px;font-size:12.5px;"><strong>บันทึกเพิ่มเติม:</strong> ${escapeHtml(insp.notes)}</div>` : ''}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px;">
         ${renderSignatureBlockHtml('ลายเซ็นผู้ตรวจสภาพรถ', insp.inspectorSignature, insp.inspectorName)}
         ${renderSignatureBlockHtml('ผู้อนุมัติ / รับทราบผลตรวจ', insp.approverSignature, MANAGER_NAME, MANAGER_POSITION)}
       </div>
@@ -235,215 +357,441 @@ export const FleetModule: React.FC = () => {
     openPrintPreview(`ใบตรวจสภาพรถ ${insp.callsign}`, `inspection_${insp.callsign}`, html);
   };
 
-  const filteredVehicles = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return vehicles.filter((v) => {
-      if (typeFilter !== 'all' && v.vehicleType !== typeFilter) return false;
-      if (!q) return true;
-      return (
-        v.callsign.toLowerCase().includes(q) ||
-        v.plateNumber.toLowerCase().includes(q) ||
-        v.station.toLowerCase().includes(q) ||
-        v.driverName.toLowerCase().includes(q)
-      );
-    });
-  }, [vehicles, searchTerm, typeFilter]);
+  const TABS: {
+    key: FleetTabKey;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }[] = [
+    { key: 'dashboard', label: 'แดชบอร์ดบริหาร', icon: BarChart3, badge: alerts.length || undefined },
+    { key: 'vehicles', label: `ทะเบียนรถ & เอกสาร (${vehicles.length})`, icon: Ambulance },
+    { key: 'inspections', label: `ตรวจสภาพ 3 หมวด (${vehicleInspections.length})`, icon: ClipboardCheck },
+    { key: 'maintenance_repair', label: 'ซ่อมบำรุง & แจ้งซ่อม', icon: Wrench },
+    { key: 'missions_fuel', label: 'ภารกิจ & น้ำมัน', icon: Fuel },
+    { key: 'tires', label: 'ควบคุมยางรถยนต์', icon: CircleDot },
+    { key: 'gps', label: 'ติดตาม GPS', icon: MapPin },
+  ];
+
+  const getDocAlertTag = (dateStr?: string) => {
+    const days = diffDaysFromToday(dateStr);
+    if (days === null) return null;
+    if (days < 0) return { label: `เกินกำหนด ${Math.abs(days)} วัน`, cls: 'text-red-700 font-semibold' };
+    if (days <= 45) return { label: `เหลือ ${days} วัน`, cls: 'text-amber-700 font-semibold' };
+    return { label: formatThaiDate(dateStr), cls: 'text-slate-600' };
+  };
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Header + Quick Action Buttons */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-900">
-            ระบบยานพาหนะ รถพยาบาล และตรวจสอบสภาพรถ
+            ระบบบริหารจัดการยานพาหนะกู้ชีพ-กู้ภัย
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            รองรับ ALS, BLS, FR, RESCUE, COMMAND, MOTORLANCE, WATER RESCUE และประเภทรถกำหนดเอง พร้อมตรวจสภาพ 12 รายการ
+            ทะเบียนรถและเอกสาร · ตรวจสภาพ 3 หมวด · ซ่อมบำรุง PM · บันทึกภารกิจและน้ำมัน · ควบคุมยาง · ติดตาม GPS ออนไลน์
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => openInspectionForVehicle()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C] whitespace-nowrap"
+            onClick={() => {
+              setInspectInitialVehicle(vehicles[0] || null);
+              setInspectModalOpen(true);
+            }}
+            disabled={vehicles.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C] disabled:opacity-50 whitespace-nowrap"
           >
             <ClipboardCheck className="w-4 h-4" />
-            ตรวจสภาพรถ 12 รายการ
+            ตรวจสภาพประจำวัน 3 หมวด
           </button>
-          <button
-            type="button"
-            onClick={openAddVehicle}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            เพิ่มรถพยาบาล/กู้ภัย
-          </button>
-        </div>
-      </div>
 
-      {/* Tabs + Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
           <button
             type="button"
-            onClick={() => setTab('vehicles')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-              tab === 'vehicles' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
+            onClick={() => {
+              setQuickRepairVehicle(vehicles[0] || null);
+              setQuickRepairModalOpen(true);
+            }}
+            disabled={vehicles.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 whitespace-nowrap"
           >
-            ทะเบียนยานพาหนะ ({vehicles.length})
+            <Wrench className="w-4 h-4" />
+            แจ้งซ่อมออนไลน์
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('inspections')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-              tab === 'inspections' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            ประวัติตรวจสภาพรถ ({vehicleInspections.length})
-          </button>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {tab === 'vehicles' && (
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-10 px-3 text-xs bg-white border border-slate-300 rounded-lg"
+          {canManageFleet && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingVehicle(null);
+                setVehicleModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
             >
-              <option value="all">ทุกประเภทรถ</option>
-              {allVehicleTypes.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              <Plus className="w-4 h-4" />
+              ขึ้นทะเบียนรถใหม่
+            </button>
           )}
-          <div className="relative w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="ค้นหานามเรียกขาน, ทะเบียน..."
-              className="w-full h-10 pl-9 pr-3 text-sm border border-slate-300 rounded-lg"
-            />
-          </div>
         </div>
       </div>
 
-      {tab === 'vehicles' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredVehicles.map((v) => (
-            <div key={v.id} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs font-mono font-semibold text-blue-800">
-                    {v.vehicleType} · {v.plateNumber}
-                  </div>
-                  <h3 className="font-display text-base font-semibold text-slate-900 mt-0.5">
-                    {v.callsign}
-                  </h3>
-                </div>
+      {/* Sub-module Navigation Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-1.5 flex items-center gap-1 overflow-x-auto">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
+                active
+                  ? 'bg-[#0F2744] text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.label}</span>
+              {t.badge ? (
                 <span
-                  className={`text-xs font-medium ${
-                    v.status === 'ready'
-                      ? 'text-emerald-700'
-                      : v.status === 'on_mission'
-                        ? 'text-amber-700'
-                        : 'text-red-700'
+                  className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded tabular-nums ${
+                    active ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'
                   }`}
                 >
-                  {v.status === 'ready'
-                    ? 'พร้อมใช้งาน'
-                    : v.status === 'on_mission'
-                      ? 'ออกปฏิบัติเหตุ'
-                      : 'ซ่อมบำรุง'}
+                  {t.badge}
                 </span>
-              </div>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
 
-              <div className="text-xs text-slate-600 space-y-1 pt-2 border-t border-slate-100">
-                <div>สถานีประจำ: {v.station}</div>
-                <div>พนักงานขับรถ: {v.driverName}</div>
-                {v.crewNames && <div>เจ้าหน้าที่ประจำรถ: {v.crewNames}</div>}
-              </div>
+      {/* Active Tab Content */}
+      {tab === 'dashboard' && (
+        <FleetDashboardTab
+          vehicles={vehicles}
+          inspections={sortedInspections}
+          maintenance={vehicleMaintenance}
+          missions={vehicleMissions}
+          fuelLogs={fuelLogs}
+          tires={vehicleTires}
+          repairs={repairs}
+          alerts={alerts}
+          onNavigateTab={(key) => setTab(key as FleetTabKey)}
+          openPrintPreview={openPrintPreview}
+        />
+      )}
 
-              <div className="pt-2 flex items-center justify-between gap-2">
+      {tab === 'vehicles' && (
+        <div className="space-y-4">
+          {/* Search + Type Filters */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="h-9 px-3 text-xs bg-white border border-slate-300 rounded-lg"
+              >
+                <option value="all">ทุกประเภทยานพาหนะ</option>
+                {allVehicleTypes.map((t) => (
+                  <option key={t} value={t}>
+                    {formatVehicleTypeLabel(t)}
+                  </option>
+                ))}
+              </select>
+
+              {vehicles.length === 0 && canManageFleet && (
                 <button
                   type="button"
-                  onClick={() => openInspectionForVehicle(v)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                  onClick={() => void handleLoadStarterVehicles()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 whitespace-nowrap"
                 >
-                  <ClipboardCheck className="w-3.5 h-3.5" />
-                  ตรวจสภาพ 12 รายการ
+                  <Sparkles className="w-3.5 h-3.5" />
+                  โหลดชุดรถตัวอย่างมูลนิธิฯ (3 คัน)
                 </button>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openEditVehicle(v)}
-                    className="p-2 text-slate-600 hover:text-blue-900 hover:bg-slate-100 rounded-lg"
-                    title="แก้ไขข้อมูลรถ"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  {currentStaff?.role === 'Admin' && (
-                    <button
-                      type="button"
-                      onClick={() => removeRecord('vehicles', v.id)}
-                      className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg"
-                      title="ลบข้อมูลรถ"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
+              )}
             </div>
-          ))}
+
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="ค้นหารหัสรถ, นามเรียกขาน, ทะเบียน..."
+                className="w-full h-9 pl-9 pr-3 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+
+          {filteredVehicles.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
+              <Ambulance className="w-10 h-10 text-slate-300 mx-auto" />
+              <div className="text-sm font-medium text-slate-700">
+                ยังไม่มีรายการยานพาหนะในทะเบียน
+              </div>
+              <p className="text-xs text-slate-500">
+                คลิก "ขึ้นทะเบียนรถใหม่" หรือ "โหลดชุดรถตัวอย่างมูลนิธิฯ" เพื่อเริ่มต้นใช้งาน
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredVehicles.map((v) => {
+                const onboardMed = medicalItems.filter((m) => m.assignedVehicleId === v.id);
+                const taxTag = getDocAlertTag(v.documents?.taxExpiry);
+                const prbTag = getDocAlertTag(v.documents?.prbExpiry);
+                const insTag = getDocAlertTag(v.documents?.insuranceExpiry);
+                const inspTag = getDocAlertTag(v.documents?.annualInspectionExpiry);
+                const hasAlert = alerts.some((a) => a.vehicleId === v.id);
+
+                return (
+                  <div
+                    key={v.id}
+                    className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col"
+                  >
+                    {v.imageUrl && (
+                      <img
+                        src={v.imageUrl}
+                        alt={v.callsign}
+                        className="w-full h-36 object-cover border-b border-slate-200"
+                      />
+                    )}
+                    <div className="p-4 space-y-3 flex-1 flex flex-col">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-mono font-semibold text-blue-900 truncate">
+                            {v.vehicleNo ? `${v.vehicleNo} · ` : ''}
+                            {formatVehicleTypeLabel(v.vehicleType)}
+                          </div>
+                          <h3 className="font-display text-base font-semibold text-slate-900 mt-0.5">
+                            {v.callsign}
+                          </h3>
+                          <div className="text-xs text-slate-600">{v.plateNumber}</div>
+                        </div>
+                        <span
+                          className={`text-xs font-semibold whitespace-nowrap ${
+                            v.status === 'ready'
+                              ? 'text-emerald-700'
+                              : v.status === 'on_mission'
+                                ? 'text-amber-700'
+                                : 'text-red-700'
+                          }`}
+                        >
+                          {VEHICLE_STATUS_LABELS[v.status]}
+                        </span>
+                      </div>
+
+                      <div className="text-xs text-slate-600 space-y-1 pt-2 border-t border-slate-100">
+                        {(v.brand || v.model) && (
+                          <div>
+                            รุ่นรถ: {v.brand || ''} {v.model || ''} {v.year ? `(${v.year})` : ''}
+                            {v.color ? ` · สี${v.color}` : ''}
+                          </div>
+                        )}
+                        <div>
+                          เลขไมล์สะสม:{' '}
+                          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                            {(v.mileage || 0).toLocaleString('th-TH')} กม.
+                          </span>
+                          {v.nextPmMileage ? (
+                            <span className="text-slate-400">
+                              {' '}
+                              (PM ถัดไป {v.nextPmMileage.toLocaleString('th-TH')})
+                            </span>
+                          ) : null}
+                        </div>
+                        <div>สถานี: {v.station}</div>
+                        <div>พนักงานขับรถ: {v.driverName}</div>
+                        {v.crewNames && <div>ทีมประจำรถ: {v.crewNames}</div>}
+                        {onboardMed.length > 0 && (
+                          <div className="flex items-center gap-1 text-blue-900 font-medium pt-0.5">
+                            <Stethoscope className="w-3.5 h-3.5 shrink-0" />
+                            <span>อุปกรณ์การแพทย์ประจำรถ {onboardMed.length} รายการ</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Documents Expiry Summary */}
+                      {(taxTag || prbTag || insTag || inspTag) && (
+                        <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] space-y-1">
+                          <div className="flex items-center justify-between font-semibold text-slate-700">
+                            <span className="inline-flex items-center gap-1">
+                              <FileWarning className="w-3 h-3" />
+                              เอกสารประจำรถ
+                            </span>
+                            {hasAlert && (
+                              <span className="inline-flex items-center gap-0.5 text-amber-700">
+                                <AlertTriangle className="w-3 h-3" />
+                                มีแจ้งเตือน
+                              </span>
+                            )}
+                          </div>
+                          {taxTag && (
+                            <div className="flex justify-between">
+                              <span className="text-slate-500">ภาษีรถประจำปี:</span>
+                              <span className={taxTag.cls}>{taxTag.label}</span>
+                            </div>
+                          )}
+                          {prbTag && (
+                            <div className="flex justify-between">
+                              <span className="text-slate-500">พ.ร.บ.:</span>
+                              <span className={prbTag.cls}>{prbTag.label}</span>
+                            </div>
+                          )}
+                          {insTag && (
+                            <div className="flex justify-between">
+                              <span className="text-slate-500">ประกันภัย:</span>
+                              <span className={insTag.cls}>{insTag.label}</span>
+                            </div>
+                          )}
+                          {inspTag && (
+                            <div className="flex justify-between">
+                              <span className="text-slate-500">ตรวจสภาพ (ตรอ.):</span>
+                              <span className={inspTag.cls}>{inspTag.label}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Card Footer Actions */}
+                      <div className="pt-2 mt-auto flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectInitialVehicle(v);
+                              setInspectModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 whitespace-nowrap"
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5" />
+                            ตรวจสภาพ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickRepairVehicle(v);
+                              setQuickRepairModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 whitespace-nowrap"
+                          >
+                            <Wrench className="w-3.5 h-3.5" />
+                            แจ้งซ่อม
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {canManageFleet && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingVehicle(v);
+                                setVehicleModalOpen(true);
+                              }}
+                              className="p-1.5 text-slate-600 hover:text-blue-900 hover:bg-slate-100 rounded-lg"
+                              title="แก้ไขทะเบียนรถและเอกสาร"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                          )}
+                          {currentStaff?.role === 'Admin' && (
+                            <button
+                              type="button"
+                              onClick={() => void removeRecord('vehicles', v.id)}
+                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                              title="ลบข้อมูลรถ"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      ) : (
+      )}
+
+      {tab === 'inspections' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                ประวัติตรวจสภาพรถประจำวัน (3 หมวด / รายการมาตรฐาน)
+              </h3>
+              <p className="text-xs text-slate-500">
+                รองรับทั้งแบบตรวจ 3 หมวด 16 รายการ และประวัติตรวจสภาพ 12 รายการเดิม
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setInspectInitialVehicle(vehicles[0] || null);
+                setInspectModalOpen(true);
+              }}
+              disabled={vehicles.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#0F2744] rounded-lg hover:bg-[#16365C] disabled:opacity-50 whitespace-nowrap"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              บันทึกตรวจสภาพใหม่
+            </button>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4">วันที่ตรวจ</th>
+                  <th className="py-3 px-4">วันที่ / ผลัดเวร</th>
                   <th className="py-3 px-4">นามเรียกขาน / ทะเบียน</th>
                   <th className="py-3 px-4">ผู้ตรวจสภาพ</th>
-                  <th className="py-3 px-4">ผลการตรวจ (12 รายการ)</th>
-                  <th className="py-3 px-4 text-right">พิมพ์ / PDF</th>
+                  <th className="py-3 px-4">ผลการตรวจ</th>
+                  <th className="py-3 px-4 text-right">พิมพ์ / อนุมัติ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {vehicleInspections.length === 0 ? (
+              <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
+                {sortedInspections.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-slate-500">
-                      ยังไม่มีประวัติการตรวจสภาพรถ กด "ตรวจสภาพรถ 12 รายการ" เพื่อบันทึก
+                      ยังไม่มีประวัติการตรวจสภาพรถ กด "ตรวจสภาพประจำวัน 3 หมวด" เพื่อบันทึก
                     </td>
                   </tr>
                 ) : (
-                  vehicleInspections.map((insp) => (
+                  sortedInspections.map((insp) => (
                     <tr key={insp.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 text-xs tabular-nums">
-                        {formatThaiDate(insp.inspectionDate)}
+                      <td className="py-3 px-4 tabular-nums">
+                        <div className="font-medium text-slate-900">
+                          {formatThaiDate(insp.inspectionDate)}
+                        </div>
+                        {insp.shiftLabel && (
+                          <div className="text-slate-500">{insp.shiftLabel}</div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-slate-900">{insp.callsign}</div>
-                        <div className="text-xs text-slate-500">{insp.plateNumber}</div>
+                        <div className="font-semibold text-slate-900">{insp.callsign}</div>
+                        <div className="text-slate-500">
+                          {insp.plateNumber}
+                          {insp.mileageAtInspection !== undefined
+                            ? ` · ${insp.mileageAtInspection.toLocaleString('th-TH')} กม.`
+                            : ''}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-700">{insp.inspectorName}</td>
-                      <td className="py-3 px-4 text-xs">
+                      <td className="py-3 px-4">{insp.inspectorName}</td>
+                      <td className="py-3 px-4">
                         {insp.overallStatus === 'pass' ? (
                           <span className="font-medium text-emerald-700">
-                            ผ่านทั้ง 12 รายการ (พร้อมใช้)
+                            ผ่านทั้ง {insp.checklist.length} รายการ (พร้อมใช้)
                           </span>
                         ) : (
                           <span className="font-medium text-amber-700">
-                            พบจุดแจ้งซ่อม/ควรระวัง
+                            พบจุดควรระวัง/ชำรุด ({insp.checklist.filter((c) => c.status !== 'normal').length} จุด)
                           </span>
                         )}
                         {insp.approverSignature && (
-                          <div className="inline-flex items-center gap-1 text-[11px] text-blue-800 mt-0.5 ml-2">
+                          <div className="inline-flex items-center gap-1 text-[11px] text-blue-800 ml-2">
                             <CheckCircle2 className="w-3 h-3" />
                             ผจก.อนุมัติแล้ว
                           </div>
@@ -480,309 +828,108 @@ export const FleetModule: React.FC = () => {
         </div>
       )}
 
-      {/* Vehicle Form Modal */}
-      {vehicleModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Ambulance className="w-5 h-5 text-blue-900" />
-                <h3 className="font-display text-base font-semibold text-slate-900">
-                  {editingVehicle ? 'แก้ไขข้อมูลยานพาหนะ' : 'เพิ่มข้อมูลรถพยาบาล / กู้ภัย'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVehicleModal(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveVehicle} className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">นามเรียกขาน</label>
-                  <input
-                    type="text"
-                    required
-                    value={callsign}
-                    onChange={(e) => setCallsign(e.target.value)}
-                    placeholder="เช่น กู้ชีพ 401"
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">ทะเบียนรถ</label>
-                  <input
-                    type="text"
-                    required
-                    value={plateNumber}
-                    onChange={(e) => setPlateNumber(e.target.value)}
-                    placeholder="เช่น ฮน 4019 กทม."
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">ประเภทรถ</label>
-                  <select
-                    value={vehicleType}
-                    onChange={(e) => setVehicleType(e.target.value)}
-                    className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg"
-                  >
-                    {allVehicleTypes.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                    <option value="__CUSTOM__">+ กำหนดประเภทรถเอง...</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">สถานะ</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as Vehicle['status'])}
-                    className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg"
-                  >
-                    <option value="ready">พร้อมใช้งาน</option>
-                    <option value="on_mission">ออกปฏิบัติเหตุ</option>
-                    <option value="maintenance">ซ่อมบำรุง</option>
-                  </select>
-                </div>
-              </div>
-              {vehicleType === '__CUSTOM__' && (
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    ระบุชื่อประเภทรถใหม่ (Custom Type)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={customTypeInput}
-                    onChange={(e) => setCustomTypeInput(e.target.value)}
-                    placeholder="เช่น MOBILE ICU หรือ BOAT UNIT"
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-              )}
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">สถานีประจำ</label>
-                <input
-                  type="text"
-                  required
-                  value={station}
-                  onChange={(e) => setStation(e.target.value)}
-                  className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">พนักงานขับรถ</label>
-                  <input
-                    type="text"
-                    required
-                    value={driverName}
-                    onChange={(e) => setDriverName(e.target.value)}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">เจ้าหน้าที่ประจำรถ</label>
-                  <input
-                    type="text"
-                    value={crewNames}
-                    onChange={(e) => setCrewNames(e.target.value)}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setVehicleModal(false)}
-                  className="px-4 py-2 text-sm border border-slate-300 rounded-lg"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#0F2744] rounded-lg"
-                >
-                  บันทึกข้อมูลรถ
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {tab === 'maintenance_repair' && (
+        <FleetMaintenanceAndRepairTab
+          vehicles={vehicles}
+          maintenance={vehicleMaintenance}
+          repairs={repairs}
+          currentStaff={currentStaff}
+          canManageFleet={canManageFleet}
+          canApproveTier2={canApproveTier2}
+          onOpenQuickRepair={(v) => {
+            setQuickRepairVehicle(v || vehicles[0] || null);
+            setQuickRepairModalOpen(true);
+          }}
+          onSaveMaintenance={handleSaveMaintenance}
+          onDeleteMaintenance={(id) => removeRecord('maintenance', id)}
+          onUpdateRepair={(rep) => saveRecord('repairs', rep, false)}
+          onDeleteRepair={(id) => removeRecord('repairs', id)}
+          openPrintPreview={openPrintPreview}
+        />
       )}
 
-      {/* 12-Item Vehicle Inspection Modal */}
-      {inspectModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display text-base font-semibold text-slate-900">
-                แบบตรวจเช็คสภาพรถพยาบาลและยานพาหนะ (12 รายการ)
-              </h3>
-              <button
-                type="button"
-                onClick={() => setInspectModal(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveInspection} className="p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">เลือกยานพาหนะ</label>
-                  <select
-                    required
-                    value={inspectVehicleId}
-                    onChange={(e) => setInspectVehicleId(e.target.value)}
-                    className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg"
-                  >
-                    {vehicles.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.callsign} ({v.plateNumber})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">วันที่ตรวจเช็ค</label>
-                  <input
-                    type="date"
-                    required
-                    value={inspectionDate}
-                    onChange={(e) => setInspectionDate(e.target.value)}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {checklist.map((item) => (
-                  <div
-                    key={item.no}
-                    className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                  >
-                    <div className="text-sm font-medium text-slate-800">
-                      <span className="font-mono text-xs text-slate-400 mr-2 tabular-nums">
-                        {String(item.no).padStart(2, '0')}.
-                      </span>
-                      {item.label}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
-                        {(
-                          [
-                            ['normal', 'ปกติ'],
-                            ['warning', 'ควรระวัง'],
-                            ['fail', 'ชำรุด'],
-                          ] as const
-                        ).map(([st, lbl]) => (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => updateCheckItem(item.no, 'status', st)}
-                            className={`px-2.5 py-1 text-xs rounded transition-colors ${
-                              item.status === st
-                                ? st === 'normal'
-                                  ? 'bg-emerald-700 text-white'
-                                  : st === 'warning'
-                                    ? 'bg-amber-600 text-white'
-                                    : 'bg-red-700 text-white'
-                                : 'text-slate-600'
-                            }`}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        type="text"
-                        value={item.remark || ''}
-                        onChange={(e) => updateCheckItem(item.no, 'remark', e.target.value)}
-                        placeholder="หมายเหตุ"
-                        className="h-8 px-2.5 text-xs border border-slate-300 rounded-md w-36"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">บันทึกเพิ่มเติม</label>
-                <textarea
-                  rows={2}
-                  value={inspectNotes}
-                  onChange={(e) => setInspectNotes(e.target.value)}
-                  className="w-full p-2.5 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-
-              <div className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
-                <span className="text-xs text-slate-700">
-                  {inspectSig
-                    ? `ลงนามผู้ตรวจแล้ว · SHA-256: ${inspectSig.sha256.slice(0, 14)}...`
-                    : 'ลงลายเซ็นผู้ตรวจสภาพรถ'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSigOpen(true)}
-                  className="px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg"
-                >
-                  {inspectSig ? 'เซ็นใหม่' : 'ลงลายมือชื่อผู้ตรวจ'}
-                </button>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setInspectModal(false)}
-                  className="px-4 py-2 text-sm border border-slate-300 rounded-lg"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#0F2744] rounded-lg"
-                >
-                  บันทึกผลตรวจสภาพ 12 รายการ
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {tab === 'missions_fuel' && (
+        <FleetMissionsFuelTab
+          vehicles={vehicles}
+          missions={vehicleMissions}
+          fuelLogs={fuelLogs}
+          staff={staff}
+          currentStaff={currentStaff}
+          canManageFleet={canManageFleet}
+          onSaveMission={handleSaveMission}
+          onDeleteMission={(id) => removeRecord('vehicle_missions', id)}
+          onSaveFuelLog={handleSaveFuelLog}
+          onDeleteFuelLog={(id) => removeRecord('fuel_logs', id)}
+        />
       )}
 
-      <SignaturePadModal
-        open={sigOpen}
-        title="ลงลายมือชื่อผู้ตรวจสภาพรถ"
-        signerName={currentStaff?.fullName || ''}
-        signerPosition={currentStaff?.position || ''}
-        documentRef={`INSPECT-${inspectionDate}`}
-        savedSignatureDataUrl={currentStaff?.signatureDataUrl}
-        onClose={() => setSigOpen(false)}
-        onConfirm={(sig) => setInspectSig(sig)}
+      {tab === 'tires' && (
+        <FleetTiresTab
+          vehicles={vehicles}
+          tires={vehicleTires}
+          currentStaff={currentStaff}
+          canManageFleet={canManageFleet}
+          onSaveTire={(tire, isNew) => saveRecord('vehicle_tires', tire, isNew)}
+          onDeleteTire={(id) => removeRecord('vehicle_tires', id)}
+        />
+      )}
+
+      {tab === 'gps' && (
+        <FleetGpsMapTab
+          vehicles={vehicles}
+          missions={vehicleMissions}
+          onUpdateVehicleGps={handleUpdateVehicleGps}
+        />
+      )}
+
+      {/* Modals */}
+      <FleetVehicleModal
+        open={vehicleModalOpen}
+        editingVehicle={editingVehicle}
+        allVehicleTypes={allVehicleTypes}
+        staff={staff}
+        currentUserId={currentStaff?.id || 'local'}
+        onClose={() => {
+          setVehicleModalOpen(false);
+          setEditingVehicle(null);
+        }}
+        onAddCustomType={handleAddCustomType}
+        onSave={handleSaveVehicle}
+      />
+
+      <FleetInspectionModal
+        open={inspectModalOpen}
+        initialVehicle={inspectInitialVehicle}
+        vehicles={vehicles}
+        medicalItems={medicalItems}
+        currentStaff={currentStaff}
+        repairs={repairs}
+        onClose={() => setInspectModalOpen(false)}
+        onSaveInspection={handleSaveInspection}
+      />
+
+      <FleetQuickRepairModal
+        open={quickRepairModalOpen}
+        initialVehicle={quickRepairVehicle}
+        vehicles={vehicles}
+        repairs={repairs}
+        currentStaff={currentStaff}
+        onClose={() => setQuickRepairModalOpen(false)}
+        onCreateRepair={handleCreateQuickRepair}
       />
 
       <SignaturePadModal
         open={Boolean(approveInspTarget)}
         title="ลงนามอนุมัติผลตรวจสภาพรถ (ผู้จัดการมูลนิธิฯ)"
         signerName={currentStaff?.role === 'Manager' ? currentStaff.fullName : MANAGER_NAME}
-        signerPosition={currentStaff?.role === 'Manager' ? currentStaff.position : MANAGER_POSITION}
+        signerPosition={
+          currentStaff?.role === 'Manager' ? currentStaff.position : MANAGER_POSITION
+        }
         documentRef={`INSPECT-${approveInspTarget?.callsign || ''}`}
         savedSignatureDataUrl={currentStaff?.signatureDataUrl}
         onClose={() => setApproveInspTarget(null)}
         onConfirm={(sig) => {
-          if (approveInspTarget) {
-            void handleApproveInspection(approveInspTarget, sig);
-          }
+          if (approveInspTarget) void handleApproveInspection(approveInspTarget, sig);
         }}
       />
     </div>
